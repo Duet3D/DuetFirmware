@@ -1,0 +1,9 @@
+{
+    "C_Cpp.default.configurationProvider": "ms-vscode.makefile-tools",
+    "makefile.makefilePath": "${workspaceFolder}/Makefile",
+    "makefile.configurations": [
+        { "name": "Release", "makeArgs": ["-j16"] },
+        { "name": "Debug", "makeArgs": ["-j16", "DEBUG=1"] }
+    ],
+    "makefile.dryrunSwitches": ["--always-make", "--keep-going", "--print-directory", "-j1"]
+}
