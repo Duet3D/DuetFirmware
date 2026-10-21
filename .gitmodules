@@ -1,0 +1,37 @@
+[submodule "src/RepRapFirmware"]
+	path = src/RepRapFirmware
+	url = https://github.com/Duet3D/RepRapFirmware.git
+[submodule "src/Duet3Expansion"]
+	path = src/Duet3Expansion
+	url = https://github.com/Duet3D/Duet3Expansion.git
+[submodule "lib/CANlib"]
+	path = lib/CANlib
+	url = https://github.com/Duet3D/CANlib.git
+	branch = .
+[submodule "lib/CoreN2G"]
+	path = lib/CoreN2G
+	url = https://github.com/Duet3D/CoreN2G.git
+	branch = .
+[submodule "lib/FreeRTOS"]
+	path = lib/FreeRTOS
+	url = https://github.com/Duet3D/FreeRTOS.git
+	branch = .
+[submodule "lib/RRFLibraries"]
+	path = lib/RRFLibraries
+	url = https://github.com/Duet3D/RRFLibraries.git
+	branch = .
+[submodule "lib/WiFiSocketServerRTOS"]
+	path = lib/WiFiSocketServerRTOS
+	url = https://github.com/Duet3D/WiFiSocketServerRTOS.git
+	branch = main
+[submodule "lib/LibTinyusb"]
+	path = lib/LibTinyusb
+	url = https://github.com/Duet3D/LibTinyusb.git
+	branch = .
+[submodule "lib/LibMbedTls"]
+	path = lib/LibMbedTls
+	url = https://github.com/Duet3D/LibMbedTls.git
+	branch = master
+[submodule "lib/Qfplib-M0-full"]
+	path = lib/Qfplib-M0-full
+	url = https://github.com/Duet3D/Qfplib-M0-full.git
