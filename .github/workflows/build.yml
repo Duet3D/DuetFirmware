@@ -1,0 +1,100 @@
+# Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
+# devcontainer image, one job per target so each board reports its own pass/fail.
+
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Publish the devcontainer image to GHCR, tagged by a hash of the files that define it so it is
+  # only rebuilt when they change, and read the target list from the Makefile so new boards are
+  # picked up automatically. PRs from forks cannot push packages, so they use the published image.
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      targets: ${{ steps.list.outputs.targets }}
+    env:
+      FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Compute image tag
+        id: meta
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/devcontainer:${{ hashFiles('.devcontainer/Dockerfile', '.devcontainer/install-arm-gcc.sh') }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check for published image
+        id: check
+        run: |
+          if docker manifest inspect "${{ steps.meta.outputs.image }}" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$FORK_PR" = "true" ]; then
+            echo "::error::${{ steps.meta.outputs.image }} is not published and PRs from forks cannot push it. A maintainer must push the .devcontainer changes to this repository first."
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.check.outputs.exists != 'true'
+
+      - name: Build and push devcontainer image
+        if: steps.check.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .devcontainer
+          push: true
+          tags: ${{ steps.meta.outputs.image }}
+          cache-from: type=gha,scope=devcontainer
+          cache-to: type=gha,mode=max,scope=devcontainer
+
+      # Only the target list is needed, so a dummy CROSS_COMPILE skips the toolchain check
+      - name: List targets
+        id: list
+        run: |
+          targets=$(make --no-print-directory print-targets CROSS_COMPILE=none | jq -R . | jq -cs .)
+          echo "$targets"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.image.outputs.targets) }}
+    name: build (${{ matrix.target }})
+    steps:
+      # The checkout is owned by the runner user, not the container's root user
+      - run: git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Build ${{ matrix.target }}
+        run: make -j"$(nproc)" "${{ matrix.target }}"

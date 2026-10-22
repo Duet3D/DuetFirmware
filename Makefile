@@ -79,6 +79,7 @@ help:
 	$(Q)echo "  clean               - Clean all build outputs"
 	$(Q)echo "  clean-all           - Clean all build outputs and libraries"
 	$(Q)echo "  clean-<config>      - Clean a specific configuration"
+	$(Q)echo "  print-targets       - List every buildable configuration, one per line"
 	$(Q)echo ""
 	$(Q)echo "Variables:"
 	$(Q)echo "  CROSS_COMPILE       - Toolchain prefix (default: $(CROSS_COMPILE))"
@@ -91,6 +92,11 @@ help:
 	$(Q)echo "  make -j16 Duet3_MB6HC DEBUG=1             # Build the 6HC with debug symbols"
 	$(Q)echo "  make -j16 bootloader-SAME5x               # Build the SAME5x bootloader"
 	$(Q)echo ""
+
+# One buildable target per line, used by CI to build every target as a separate job
+.PHONY: print-targets
+print-targets:
+	$(Q)for t in $(CONFIGS) $(BL_TARGETS) $(IAP_TARGETS); do echo "$$t"; done
 
 .PHONY: $(CONFIGS)
 $(CONFIGS):
