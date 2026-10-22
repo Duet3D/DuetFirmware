@@ -10,6 +10,7 @@ script runs those presets for one or more boards, a whole project, or everything
     ./build.py build --project bootloader   build every board of a project
     ./build.py build --all --debug          build every board, Debug
     ./build.py build --all -x iap -x EXP1XD build every board but those
+    ./build.py build --clean EXP3HC         clean then build a board
     ./build.py size                         the memory every built board uses
     ./build.py size -p d3e --markdown summary.md
                                             append it as a Markdown table, e.g. for a CI job summary
@@ -65,6 +66,7 @@ class Options:
     verbose: bool
     keep_going: bool
     fresh: bool
+    clean: bool
     purge: bool
     markdown: str | None
 
@@ -306,6 +308,8 @@ def cmd_build(options: Options, boards: list[Board]) -> int:
             continue
         configure = ['cmake', '--preset', preset] + (['--fresh'] if options.fresh else [])
         build = ['cmake', '--build', '--preset', preset]
+        if options.clean:
+            build.append('--clean-first')
         if options.jobs:
             build += ['--parallel', str(options.jobs)]
         if options.verbose:
@@ -383,6 +387,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     p.add_argument('-v', '--verbose', action='store_true', help='show the compiler command lines')
     p.add_argument('-k', '--keep-going', action='store_true', help='carry on with the other boards after a failure')
     p.add_argument('--fresh', action='store_true', help='reconfigure from scratch')
+    p.add_argument('-c', '--clean', action='store_true', help='clean each build tree before building it')
     markdown(p)
     p.set_defaults(func=cmd_build)
 
@@ -410,6 +415,7 @@ def parse_options(argv: Sequence[str]) -> Options:
         verbose=bool(ns.get('verbose', False)),
         keep_going=bool(ns.get('keep_going', False)),
         fresh=bool(ns.get('fresh', False)),
+        clean=bool(ns.get('clean', False)),
         purge=bool(ns.get('purge', False)),
         markdown=cast(str | None, ns.get('markdown')),
     )
