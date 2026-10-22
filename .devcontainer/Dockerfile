@@ -15,6 +15,7 @@ RUN apt-get update \
         tar \
         xz-utils \
         bear \
+        ccache \
         clang-tidy \
         python3 \
     && rm -rf /var/lib/apt/lists/* \

@@ -20,6 +20,17 @@ endforeach()
 
 project(DuetFirmware C CXX ASM)
 
+# Compile through ccache if it is installed. Its base_dir makes the paths under the source tree
+# relative, so that the build trees of boards that build a library the same way share its objects.
+find_program(CCACHE ccache)
+option(DUET_CCACHE "Compile through ccache, if it is installed" ON)
+if(DUET_CCACHE AND CCACHE)
+    foreach(_lang C CXX ASM)
+        set(CMAKE_${_lang}_COMPILER_LAUNCHER "${CCACHE}" "base_dir=${CMAKE_SOURCE_DIR}")
+    endforeach()
+endif()
+option(DUET_RTL_DUMPS "Write the libraries' RTL (-fdump-rtl-expand), for call graph and stack analysis" OFF)
+
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug" FORCE)
 endif()
