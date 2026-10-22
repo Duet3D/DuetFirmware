@@ -8,8 +8,18 @@ COPY ./install-arm-gcc.sh /tmp/
 
 RUN apt-get update \
     && export DEBIAN_FRONTEND=noninteractive \
-    && apt-get -y install --no-install-recommends ca-certificates curl default-jre tar xz-utils bear clang-tidy \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get -y install --no-install-recommends \
+        ca-certificates \
+        curl \
+        default-jre \
+        tar \
+        xz-utils \
+        bear \
+        clang-tidy \
+        python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/bin/python3 /usr/local/bin/python \
+    && ln -s /usr/bin/python3 /usr/local/bin/py
 
 RUN echo "Installing ARM GNU Toolchain version ${ARM_GNU_TOOLCHAIN_VERSION}..." \
     && chmod +x /tmp/install-arm-gcc.sh \

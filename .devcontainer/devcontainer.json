@@ -20,7 +20,10 @@
 				"mcu-debug.rtos-views",
 				"ms-vscode.cpptools",
 				"ms-vscode.cpp-devtools",
-				"ms-vscode.cmake-tools"
+				"ms-vscode.cmake-tools",
+				"ms-python.python",
+				"ms-python.autopep8",
+				"ms-python.pylint"
 			]
 		}
 	},
