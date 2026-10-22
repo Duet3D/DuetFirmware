@@ -5,8 +5,7 @@
 # (cmake --list-presets), which picks them and the MCU's toolchain file from cmake/toolchains:
 #     cmake --preset EXP3HC
 #     cmake --build --preset EXP3HC
-# or, configuring and building in one step,
-#     cmake --workflow --preset EXP3HC
+# or, for one or more boards or a whole project, ./build.py build EXP3HC
 # Each board's -debug preset builds it with debug symbols and reduced optimisation.
 
 cmake_minimum_required(VERSION 3.25)
