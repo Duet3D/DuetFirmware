@@ -1,0 +1,98 @@
+# Helpers shared by the firmware projects.
+
+include_guard(GLOBAL)
+
+# CrcAppender stamps a CRC on a firmware image (and can append a filesystem image to it). It is a
+# host tool shipped with RepRapFirmware, taken from PATH if it is there.
+string(TOLOWER "${CMAKE_HOST_SYSTEM_NAME}" _duet_host_os)
+string(REPLACE "darwin" "macos" _duet_host_os "${_duet_host_os}")
+find_program(CRC_APPENDER CrcAppender
+    PATHS "${CMAKE_CURRENT_LIST_DIR}/../src/RepRapFirmware/Tools/CrcAppender/${_duet_host_os}-${CMAKE_HOST_SYSTEM_PROCESSOR}"
+    REQUIRED)
+
+# duet_firmware_executable(<target> OUTPUT_NAME <name> LINKER_SCRIPT <path> SOURCES <source>...)
+#
+# A firmware image: <name>.elf and its <name>.map at the top of the build tree, linked with the
+# linker script <path>. Its sources are compiled as C99 and C++20, with __FILE__ relative to the
+# calling project's root so that the image does not depend on where the tree is checked out.
+function(duet_firmware_executable TARGET)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "OUTPUT_NAME;LINKER_SCRIPT" "SOURCES")
+    if(ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "duet_firmware_executable: unknown arguments: ${ARG_UNPARSED_ARGUMENTS}")
+    endif()
+
+    add_executable(${TARGET} ${ARG_SOURCES})
+    set(_map "${CMAKE_BINARY_DIR}/${ARG_OUTPUT_NAME}.map")
+    set_target_properties(${TARGET} PROPERTIES
+        OUTPUT_NAME "${ARG_OUTPUT_NAME}"
+        SUFFIX ".elf"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        LINK_DEPENDS "${ARG_LINKER_SCRIPT}"
+        ADDITIONAL_CLEAN_FILES "${_map}"
+        C_STANDARD 99
+        C_EXTENSIONS ON
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF)
+    target_compile_options(${TARGET} PRIVATE "-fmacro-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}/=")
+    # -static: there are no shared libraries. It also makes ld check each archive as it opens it, as
+    # it does for libraries found with -l; that changes the order of the veneers it generates for
+    # calls to code in RAM, so the image depends on it.
+    target_link_options(${TARGET} PRIVATE
+        -static
+        "-T${ARG_LINKER_SCRIPT}"
+        "LINKER:-Map,${_map}"
+        LINKER:--cref
+        LINKER:--gc-sections
+        LINKER:--entry=Reset_Handler
+        LINKER:--fatal-warnings)
+endfunction()
+
+# duet_build_date(<target> <source>)
+#
+# Recompile <source>, which holds the build date, on every build of <target>.
+function(duet_build_date TARGET SOURCE)
+    add_custom_target(${TARGET}_build_date
+        COMMAND "${CMAKE_COMMAND}" -E touch build_date.stamp
+        BYPRODUCTS build_date.stamp)
+    set_source_files_properties(${SOURCE} PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/build_date.stamp")
+    add_dependencies(${TARGET} ${TARGET}_build_date)
+endfunction()
+
+# duet_firmware_images(<target> [CRC [FILES <dir>]] [HEX])
+#
+# After linking <target>, write the flashable images next to its .elf: <name>.bin, with a CRC
+# appended if CRC is given (after the files in <dir>, embedded as a filesystem image, if FILES is),
+# and <name>.hex if HEX is given. Then print the image's size.
+function(duet_firmware_images TARGET)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "CRC;HEX" "FILES" "")
+    if(ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "duet_firmware_images: unknown arguments: ${ARG_UNPARSED_ARGUMENTS}")
+    endif()
+
+    set(_elf "$<TARGET_FILE:${TARGET}>")
+    get_target_property(_dir ${TARGET} RUNTIME_OUTPUT_DIRECTORY)
+    get_target_property(_name ${TARGET} OUTPUT_NAME)
+    set(_base "${_dir}/${_name}")
+    set(_commands COMMAND "${CMAKE_OBJCOPY}" -O binary "${_elf}" "${_base}.bin")
+    set(_images "${_base}.bin")
+    if(ARG_HEX)
+        list(APPEND _commands COMMAND "${CMAKE_OBJCOPY}" -O ihex "${_elf}" "${_base}.hex")
+        list(APPEND _images "${_base}.hex")
+    endif()
+    if(ARG_CRC)
+        list(APPEND _commands COMMAND "${CRC_APPENDER}" "${_base}.bin" ${ARG_FILES})
+        if(ARG_FILES)
+            # Relink when an embedded file changes, so the image is rebuilt with it
+            file(GLOB_RECURSE _files CONFIGURE_DEPENDS "${ARG_FILES}/*")
+            set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS ${_files})
+        endif()
+    endif()
+    add_custom_command(TARGET ${TARGET} POST_BUILD
+        ${_commands}
+        COMMAND "${CMAKE_SIZE}" "${_elf}"
+        BYPRODUCTS ${_images}
+        COMMENT "Creating ${TARGET} images"
+        VERBATIM)
+endfunction()

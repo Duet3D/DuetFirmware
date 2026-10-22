@@ -1,4 +1,4 @@
-# Microchip SAME51/SAME54 (Cortex-M4F): Duet 3 Mini 5+.
+# Microchip SAME51/SAME54 (Cortex-M4F): Duet 3 Mini 5+, Expansion 3HC and 1HCL, and other tool boards.
 
 include("${CMAKE_CURRENT_LIST_DIR}/arm-none-eabi.cmake")
 
