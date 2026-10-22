@@ -1,5 +1,6 @@
 {
-    "C_Cpp.default.configurationProvider": "ms-vscode.makefile-tools",
+    "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+    "cmake.useCMakePresets": "always",
     "makefile.makefilePath": "${workspaceFolder}/Makefile",
     "makefile.configurations": [
         { "name": "Release", "makeArgs": ["-j16"] },

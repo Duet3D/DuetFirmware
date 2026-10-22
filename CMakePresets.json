@@ -1,0 +1,74 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 25,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+            }
+        },
+        {
+            "name": "debug",
+            "hidden": true,
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "SAME70",
+            "hidden": true,
+            "inherits": "base",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/SAME70.cmake"
+        },
+        {
+            "name": "SAME5x",
+            "hidden": true,
+            "inherits": "base",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/SAME5x.cmake"
+        },
+
+        { "name": "Duet3_MB6HC",             "displayName": "Duet 3 MB6HC",                   "inherits": "SAME70", "cacheVariables": { "DUET_BOARD": "Duet3_MB6HC" } },
+        { "name": "Duet3_MB6HC-debug",       "displayName": "Duet 3 MB6HC (Debug)",           "inherits": ["debug", "Duet3_MB6HC"] },
+        { "name": "Duet3_MB6XD",             "displayName": "Duet 3 MB6XD",                   "inherits": "SAME70", "cacheVariables": { "DUET_BOARD": "Duet3_MB6XD" } },
+        { "name": "Duet3_MB6XD-debug",       "displayName": "Duet 3 MB6XD (Debug)",           "inherits": ["debug", "Duet3_MB6XD"] },
+        { "name": "Duet3_CAN0",              "displayName": "Duet 3 MB6HC CAN0",              "inherits": "SAME70", "cacheVariables": { "DUET_BOARD": "Duet3_CAN0" } },
+        { "name": "Duet3_CAN0-debug",        "displayName": "Duet 3 MB6HC CAN0 (Debug)",      "inherits": ["debug", "Duet3_CAN0"] },
+        { "name": "Duet3_MB6HC_no_SD",       "displayName": "Duet 3 MB6HC no SD",             "inherits": "SAME70", "cacheVariables": { "DUET_BOARD": "Duet3_MB6HC_no_SD" } },
+        { "name": "Duet3_MB6HC_no_SD-debug", "displayName": "Duet 3 MB6HC no SD (Debug)",     "inherits": ["debug", "Duet3_MB6HC_no_SD"] },
+        { "name": "Duet3Mini5plus",          "displayName": "Duet 3 Mini 5+",                 "inherits": "SAME5x", "cacheVariables": { "DUET_BOARD": "Duet3Mini5plus" } },
+        { "name": "Duet3Mini5plus-debug",    "displayName": "Duet 3 Mini 5+ (Debug)",         "inherits": ["debug", "Duet3Mini5plus"] }
+    ],
+    "buildPresets": [
+        { "name": "Duet3_MB6HC",             "configurePreset": "Duet3_MB6HC" },
+        { "name": "Duet3_MB6HC-debug",       "configurePreset": "Duet3_MB6HC-debug" },
+        { "name": "Duet3_MB6XD",             "configurePreset": "Duet3_MB6XD" },
+        { "name": "Duet3_MB6XD-debug",       "configurePreset": "Duet3_MB6XD-debug" },
+        { "name": "Duet3_CAN0",              "configurePreset": "Duet3_CAN0" },
+        { "name": "Duet3_CAN0-debug",        "configurePreset": "Duet3_CAN0-debug" },
+        { "name": "Duet3_MB6HC_no_SD",       "configurePreset": "Duet3_MB6HC_no_SD" },
+        { "name": "Duet3_MB6HC_no_SD-debug", "configurePreset": "Duet3_MB6HC_no_SD-debug" },
+        { "name": "Duet3Mini5plus",          "configurePreset": "Duet3Mini5plus" },
+        { "name": "Duet3Mini5plus-debug",    "configurePreset": "Duet3Mini5plus-debug" }
+    ],
+    "workflowPresets": [
+        { "name": "Duet3_MB6HC",             "steps": [{ "type": "configure", "name": "Duet3_MB6HC" },             { "type": "build", "name": "Duet3_MB6HC" }] },
+        { "name": "Duet3_MB6HC-debug",       "steps": [{ "type": "configure", "name": "Duet3_MB6HC-debug" },       { "type": "build", "name": "Duet3_MB6HC-debug" }] },
+        { "name": "Duet3_MB6XD",             "steps": [{ "type": "configure", "name": "Duet3_MB6XD" },             { "type": "build", "name": "Duet3_MB6XD" }] },
+        { "name": "Duet3_MB6XD-debug",       "steps": [{ "type": "configure", "name": "Duet3_MB6XD-debug" },       { "type": "build", "name": "Duet3_MB6XD-debug" }] },
+        { "name": "Duet3_CAN0",              "steps": [{ "type": "configure", "name": "Duet3_CAN0" },              { "type": "build", "name": "Duet3_CAN0" }] },
+        { "name": "Duet3_CAN0-debug",        "steps": [{ "type": "configure", "name": "Duet3_CAN0-debug" },        { "type": "build", "name": "Duet3_CAN0-debug" }] },
+        { "name": "Duet3_MB6HC_no_SD",       "steps": [{ "type": "configure", "name": "Duet3_MB6HC_no_SD" },       { "type": "build", "name": "Duet3_MB6HC_no_SD" }] },
+        { "name": "Duet3_MB6HC_no_SD-debug", "steps": [{ "type": "configure", "name": "Duet3_MB6HC_no_SD-debug" }, { "type": "build", "name": "Duet3_MB6HC_no_SD-debug" }] },
+        { "name": "Duet3Mini5plus",          "steps": [{ "type": "configure", "name": "Duet3Mini5plus" },          { "type": "build", "name": "Duet3Mini5plus" }] },
+        { "name": "Duet3Mini5plus-debug",    "steps": [{ "type": "configure", "name": "Duet3Mini5plus-debug" },    { "type": "build", "name": "Duet3Mini5plus-debug" }] }
+    ]
+}

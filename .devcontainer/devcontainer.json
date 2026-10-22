@@ -19,7 +19,8 @@
 				"ms-vscode.makefile-tools",
 				"mcu-debug.rtos-views",
 				"ms-vscode.cpptools",
-				"ms-vscode.cpp-devtools"
+				"ms-vscode.cpp-devtools",
+				"ms-vscode.cmake-tools"
 			]
 		}
 	},
