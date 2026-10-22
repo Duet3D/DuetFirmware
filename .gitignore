@@ -1,6 +1,6 @@
 # File created using '.gitignore Generator' for Visual Studio Code: https://bit.ly/vscode-gig
-# Created by https://www.toptal.com/developers/gitignore/api/python,c,c++,linux,macos,visualstudiocode,windows
-# Edit at https://www.toptal.com/developers/gitignore?templates=python,c,c++,linux,macos,visualstudiocode,windows
+# Created by https://www.toptal.com/developers/gitignore/api/windows,visualstudiocode,python,macos,linux,c++,c,cmake
+# Edit at https://www.toptal.com/developers/gitignore?templates=windows,visualstudiocode,python,macos,linux,c++,c,cmake
 
 ### C ###
 # Prerequisites
@@ -75,6 +75,25 @@ dkms.conf
 
 # Executables
 
+### CMake ###
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+Testing
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps
+
+### CMake Patch ###
+CMakeUserPresets.json
+
+# External projects
+*-prefix/
+
 ### Linux ###
 *~
 
@@ -97,7 +116,8 @@ dkms.conf
 .LSOverride
 
 # Icon must end with two \r
-Icon
+Icon
+
 
 # Thumbnails
 ._*
@@ -138,6 +158,8 @@ dist/
 downloads/
 eggs/
 .eggs/
+lib/
+lib64/
 parts/
 sdist/
 var/
@@ -336,7 +358,8 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
-# End of https://www.toptal.com/developers/gitignore/api/python,c,c++,linux,macos,visualstudiocode,windows
+# End of https://www.toptal.com/developers/gitignore/api/windows,visualstudiocode,python,macos,linux,c++,c,cmake
 
 # Custom rules (everything added below won't be overriden by 'Generate .gitignore File' if you use 'Update' option)
 
+!lib/
