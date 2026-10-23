@@ -12,6 +12,7 @@
 	// "forwardPorts": [],
 	// Use 'postCreateCommand' to run commands after the container is created.
 	"postCreateCommand": "arm-none-eabi-gcc -v",
+	"postStartCommand": ".devcontainer/claude-persist.sh",
 	// Configure tool-specific properties.
 	"customizations": {
 		"vscode": {
