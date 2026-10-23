@@ -76,13 +76,30 @@ scripts/deploy.py duet3.local --dry-run       # show what would happen
 
 The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run the same script.
 
+## SBOM
+
+For the Cyber Resilience Act, every firmware image has a Software Bill of Materials (SBOM). It is in CycloneDX 1.6 JSON, with the fields that BSI TR-03183-2 requires. After building a board with CMake, to write its SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json` run:
+
+```sh
+scripts/build.py sbom EXP3HC     # one board
+scripts/build.py sbom            # every built board
+```
+
+The command checks each SBOM before it counts as written. It must have every field that TR-03183-2 requires, and it must validate against the CycloneDX 1.6 schema with `cyclonedx` (cyclonedx-cli, which the devcontainer has). If either check fails, the SBOM is kept as `<image>.cdx.invalid.json` for you to inspect. A component with no known licence only gets a warning, since the SBOM can only report that gap. Outside the devcontainer, `--no-validate` skips the schema check, but the TR-03183-2 checks still run.
+
+The SBOM lists what is linked into the image, not everything the board could use. That covers the Duet3D libraries, the third-party libraries (including those vendored inside other repositories), and the toolchain's newlib, libgcc and libstdc++. Each component has its version, licence, supplier, commit and, where they exist, CPE and purl identifiers for vulnerability matching.
+
+[sbom/components.toml](sbom/components.toml) says which component each source file belongs to, and where to find its version and licence. The command fails, naming the files, if linked code comes from a repository or toolchain library that no component covers. **If you vendor a new library inside an existing repository, add it to `components.toml` too**. Otherwise the SBOM attributes it to that repository.
+
+Set `SOURCE_DATE_EPOCH` (CI does) for a reproducible SBOM: the same build then gives the same file.
+
 ## Debugging
 
 The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. **Debug Only** attaches without rebuilding.
 
 ## CI
 
-Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It also type-checks the Python scripts with pyright. To run the comparison locally:
+Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It generates and validates each image's SBOM and uploads it as the `sbom-<target>` artifact. It also type-checks the Python scripts with pyright. To run the comparison locally:
 
 ```sh
 scripts/compare_builds.py EXP3HC --build

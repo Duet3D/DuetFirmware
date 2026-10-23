@@ -14,6 +14,8 @@ script runs those presets for one or more boards, a whole project, or everything
     scripts/build.py size                         the memory every built board uses
     scripts/build.py size -p d3e --markdown summary.md
                                                   append it as a Markdown table, e.g. for a CI job summary
+    scripts/build.py sbom                         write and check the SBOM of every built board
+    scripts/build.py sbom EXP3HC                  write and check a board's SBOM, build/EXP3HC/<image>.cdx.json
     scripts/build.py clean EXP3HC                 clean a board's build tree
     scripts/build.py clean --all --purge          delete every build tree
 
@@ -33,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from common import sbom
 from common.firmware import (BUILD, ROOT, Board, add_board_arguments, build, load_boards, project_name, read_elf, run,
                               select)
 
@@ -53,6 +56,7 @@ class Options:
     clean: bool
     purge: bool
     markdown: str | None
+    validate: bool
 
 
 @dataclass(frozen=True)
@@ -235,6 +239,37 @@ def cmd_size(options: Options, boards: list[Board]) -> int:
     return 0
 
 
+def cmd_sbom(options: Options, boards: list[Board]) -> int:
+    named = options.all or options.boards or options.projects
+    selected = select(boards, options.boards, options.projects, options.all or not named, options.exclude)
+    presets = [b.variant(options.debug) for b in selected]
+    if not named:
+        presets = [p for p in presets if any((BUILD / p).glob('*.elf'))]
+        if not presets:
+            sys.exit('No board has been built')
+    if options.validate and shutil.which(sbom.VALIDATOR) is None:
+        sys.exit(f'{sbom.VALIDATOR} (cyclonedx-cli) is not installed: use the devcontainer, or pass --no-validate')
+    try:
+        manifest = sbom.load_manifest()
+    except sbom.SbomError as e:
+        sys.exit(str(e))
+    failed: list[str] = []
+    for preset in presets:
+        try:
+            path, warnings = sbom.write(preset, manifest, options.validate)
+        except sbom.SbomError as e:
+            print(f'error: {e}', file=sys.stderr)
+            failed.append(preset)
+            continue
+        print(f'Wrote {path.relative_to(ROOT)}')
+        for warning in warnings:
+            print(f'  warning: {warning}', file=sys.stderr)
+    if failed:
+        print('Failed: ' + ', '.join(failed))
+        return 1
+    return 0
+
+
 def cmd_clean(options: Options, boards: list[Board]) -> int:
     ok = True
     for board in select(boards, options.boards, options.projects, options.all, options.exclude):
@@ -281,6 +316,15 @@ def parse_options(argv: Sequence[str]) -> Options:
     markdown(p)
     p.set_defaults(func=cmd_size)
 
+    p = sub.add_parser('sbom', help='write and check the CycloneDX SBOM of built boards (every built board if none '
+                                    'are named)')
+    add_board_arguments(p)
+    p.add_argument('-d', '--debug', action='store_true', help='the Debug variants')
+    p.add_argument('--no-validate', dest='validate', action='store_false',
+                   help='skip the CycloneDX schema validation, which needs cyclonedx-cli (the TR-03183-2 checks '
+                        'still run)')
+    p.set_defaults(func=cmd_sbom)
+
     p = sub.add_parser('clean', help="clean boards' build trees (Release and Debug)")
     add_board_arguments(p)
     p.add_argument('--purge', action='store_true', help='delete the build trees instead of cleaning them')
@@ -302,6 +346,7 @@ def parse_options(argv: Sequence[str]) -> Options:
         clean=bool(ns.get('clean', False)),
         purge=bool(ns.get('purge', False)),
         markdown=cast(str | None, ns.get('markdown')),
+        validate=bool(ns.get('validate', True)),
     )
 
 

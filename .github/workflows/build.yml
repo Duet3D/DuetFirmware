@@ -1,7 +1,7 @@
 # Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
 # devcontainer image with both make and CMake, one job per target so each board reports its own
-# pass/fail, checks the two builds' images are identical, and type checks the Python build scripts
-# with pyright.
+# pass/fail, checks the two builds' images are identical, generates and validates each image's SBOM
+# (uploaded as the sbom-<target> artifact), and type checks the Python build scripts with pyright.
 
 name: Build
 
@@ -112,6 +112,17 @@ jobs:
 
       - name: Compare make and CMake images
         run: python3 scripts/compare_builds.py "${{ matrix.target }}"
+
+      # The SBOM fails if the image has code that sbom/components.toml does not cover, or if the SBOM
+      # misses a field TR-03183-2 requires or is not valid CycloneDX
+      - name: Generate the SBOM of ${{ matrix.target }}
+        run: python3 scripts/build.py sbom "${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ matrix.target }}
+          path: build/${{ matrix.target }}/*.cdx.json
+          if-no-files-found: error
 
   # Uses the devcontainer image so the pyright and Python versions match local development
   pyright:

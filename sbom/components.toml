@@ -1,0 +1,667 @@
+# The software components that can end up in a firmware image, for scripts/sbom.py.
+#
+# The SBOM of a board lists the components whose files its build compiled and linked: the sources and
+# headers of the objects in the image (from the build's Ninja dependencies and linker map) and the
+# toolchain's libraries it linked. Each file belongs to the component with the longest path that
+# contains it, so a library vendored inside another component gets its own entry. Every file must
+# belong to one: scripts/sbom.py fails, naming the files, when new code is not covered here.
+#
+# [suppliers.<id>]      who makes a component: name and url
+# [licenses.<id>]       a LicenseRef-* licence that has no SPDX identifier: name and url of its text
+# [components.<id>]     a component; <id> is its bom-ref in the SBOM
+#   name                its name
+#   supplier            a [suppliers] id
+#   license             an SPDX licence expression, or NOASSERTION if the licence is not known
+#   paths               files and directories (ending in /) it is made of, from the repository root,
+#                       or from the toolchain's install directory if they start with @toolchain/
+#   archives            toolchain libraries and objects (libc.a, crt0.o) it is made of
+#   repository          the git repository it comes from: its commit and URL go in the SBOM
+#   version             its version, if it cannot be read from the sources
+#   version_file        the file to read its version from (@compiler is the output of gcc --version)
+#   version_regex       the regex that finds it there; its groups are joined with dots, numbers
+#                       losing leading zeros and 0x hex numbers converted to decimal
+#   parent              the component it is vendored in
+#   cpe, purl           identifiers for vulnerability databases; {version} is replaced
+#   upstream            purl of the project it is a fork or copy of, if it has been modified
+#   notes               how it differs from upstream
+#   description         a short description
+#
+# Without version or version_file, a component with a repository has its commit as its version (the
+# first 12 hex digits, with -dirty if it has uncommitted changes), and one without has the commit of
+# the repository it is vendored in. Never the parent's release version: vulnerability databases would
+# take that for a release of the component itself.
+#
+# Third-party files inside Duet3D code (files with another author's copyright or another licence)
+# need a component of their own, or the SBOM gives them Duet3D's supplier and licence.
+
+[suppliers.duet3d]
+name = "Duet3D Ltd"
+url = "https://www.duet3d.com"
+
+[suppliers.freertos]
+name = "Amazon Web Services (FreeRTOS)"
+url = "https://www.freertos.org"
+
+[suppliers.mbedtls]
+name = "Mbed TLS project (TrustedFirmware.org)"
+url = "https://www.trustedfirmware.org/projects/mbed-tls/"
+
+[suppliers.tinyusb]
+name = "Ha Thach (tinyusb.org)"
+url = "https://www.tinyusb.org"
+
+[suppliers.quinapalus]
+name = "Mark Owen"
+url = "https://www.quinapalus.com"
+
+[suppliers.lwip]
+name = "lwIP project"
+url = "https://savannah.nongnu.org/projects/lwip/"
+
+[suppliers.mqtt-c]
+name = "Liam Bindle"
+url = "https://github.com/LiamBindle/MQTT-C"
+
+[suppliers.chan]
+name = "ChaN"
+url = "http://elm-chan.org/fsw/ff/"
+
+[suppliers.microchip]
+name = "Microchip Technology Inc. (formerly Atmel Corporation)"
+url = "https://www.microchip.com"
+
+[suppliers.arm]
+name = "Arm Limited"
+url = "https://www.arm.com"
+
+[suppliers.st]
+name = "STMicroelectronics"
+url = "https://www.st.com"
+
+[suppliers.shumatech]
+name = "ShumaTech"
+url = "https://www.shumatech.com/web/products/bossa"
+
+[suppliers.paulej]
+name = "Paul E. Jones"
+url = "https://github.com/packetizer"
+
+[suppliers.newlib]
+name = "newlib project (Red Hat, Inc. and contributors)"
+url = "https://sourceware.org/newlib/"
+
+[suppliers.gnu]
+name = "Free Software Foundation (GNU Compiler Collection)"
+url = "https://gcc.gnu.org"
+
+[suppliers.arduino]
+name = "Arduino"
+url = "https://www.arduino.cc"
+
+[suppliers.philhower]
+name = "Earle F. Philhower, III"
+url = "https://github.com/earlephilhower/arduino-pico"
+
+[suppliers.bosch]
+name = "Bosch Sensortec GmbH"
+url = "https://www.bosch-sensortec.com"
+
+[suppliers.menie]
+name = "Georges Menie"
+url = "http://www.menie.org"
+
+[licenses.LicenseRef-FatFs]
+name = "FatFs licence (BSD-style, one clause)"
+url = "http://elm-chan.org/fsw/ff/doc/appnote.html#license"
+
+[licenses.LicenseRef-Atmel-ASF]
+name = "Atmel ASF licence (BSD-3-Clause with a clause restricting use to Atmel microcontrollers)"
+url = "https://github.com/Duet3D/CoreN2G/tree/master/src/SAM4S_4E_E70/asf"
+
+[licenses.LicenseRef-Microchip-ASF4]
+name = "Microchip software licence (use exclusively with Microchip products)"
+url = "https://github.com/Duet3D/CoreN2G/tree/master/src/SAME5x_C21"
+
+[licenses.LicenseRef-Newlib]
+name = "newlib licences (COPYING.NEWLIB: a collection of BSD-style licences)"
+url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
+
+[licenses.LicenseRef-STMicroelectronics-AS-IS]
+name = "STMicroelectronics STM32CubeMX generated code, provided AS-IS"
+url = "https://github.com/Duet3D/CoreN2G/tree/master/src/STMCubeMX/Core"
+
+
+# The firmware projects
+
+[components.reprapfirmware]
+name = "RepRapFirmware"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["src/RepRapFirmware/"]
+repository = "src/RepRapFirmware"
+version_file = "src/RepRapFirmware/src/Version.h"
+version_regex = 'MAIN_VERSION\s+"([^"]+)"'
+description = "Firmware for Duet 3 main boards"
+
+[components.duet3expansion]
+name = "Duet3Expansion"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["src/Duet3Expansion/"]
+repository = "src/Duet3Expansion"
+version_file = "src/Duet3Expansion/src/Version.h"
+version_regex = 'define VERSION\s+"([^"]+)"'
+description = "Firmware for Duet 3 expansion and tool boards"
+
+[components.duet3bootloader]
+name = "Duet3Bootloader"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["src/Duet3Bootloader/"]
+repository = "src/Duet3Bootloader"
+version_file = "src/Duet3Bootloader/src/Version.h"
+version_regex = 'VERSION_TEXT\s+"([^ "]+)'
+description = "Bootloaders and CAN in-application programmers for Duet 3 boards"
+
+[components.duetiap]
+name = "DuetIAP"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["src/DuetIAP/"]
+repository = "src/DuetIAP"
+version_file = "src/DuetIAP/src/Version.h"
+version_regex = 'VERSION_TEXT\s+"([^"]+)"'
+description = "In-application programmers that update Duet main board firmware"
+
+
+# Duet3D libraries
+
+[components.coren2g]
+name = "CoreN2G"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["lib/CoreN2G/"]
+repository = "lib/CoreN2G"
+description = "Hardware abstraction layer for Duet3D firmware"
+
+[components.canlib]
+name = "CANlib"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["lib/CANlib/"]
+repository = "lib/CANlib"
+description = "CAN message definitions shared by Duet 3 main and expansion boards"
+
+[components.rrflibraries]
+name = "RRFLibraries"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["lib/RRFLibraries/"]
+repository = "lib/RRFLibraries"
+description = "General-purpose, maths and RTOS interface classes shared by Duet3D firmware"
+
+[components.wifisocketserverrtos]
+name = "WiFiSocketServerRTOS"
+supplier = "duet3d"
+license = "GPL-3.0-only"
+paths = ["lib/WiFiSocketServerRTOS/"]
+repository = "lib/WiFiSocketServerRTOS"
+description = "Message formats of the WiFi module firmware, which has an SBOM of its own"
+
+[components.libtinyusb]
+name = "LibTinyusb"
+supplier = "duet3d"
+license = "MIT"
+paths = ["lib/LibTinyusb/"]
+repository = "lib/LibTinyusb"
+description = "TinyUSB build and configuration for Duet3D firmware"
+
+
+# Third-party libraries, as submodules
+
+[components.freertos]
+name = "FreeRTOS-Kernel"
+supplier = "freertos"
+license = "MIT"
+paths = ["lib/FreeRTOS/"]
+repository = "lib/FreeRTOS"
+version_file = "lib/FreeRTOS/src/include/task.h"
+version_regex = 'tskKERNEL_VERSION_NUMBER\s+"V([^"]+)"'
+cpe = "cpe:2.3:o:amazon:freertos:{version}:*:*:*:*:*:*:*"
+upstream = "pkg:github/freertos/freertos-kernel@V{version}"
+notes = "Duet3D fork with additional task functions and configuration"
+description = "Real-time operating system kernel"
+
+[components.mbedtls]
+name = "Mbed TLS"
+supplier = "mbedtls"
+license = "Apache-2.0 OR GPL-2.0-or-later"
+paths = ["lib/LibMbedTls/"]
+repository = "lib/LibMbedTls"
+version_file = "lib/LibMbedTls/include/mbedtls/build_info.h"
+version_regex = 'MBEDTLS_VERSION_STRING\s+"([^"]+)"'
+cpe = "cpe:2.3:a:arm:mbed_tls:{version}:*:*:*:*:*:*:*"
+upstream = "pkg:github/mbed-tls/mbedtls@v{version}"
+notes = "Duet3D fork with hardware acceleration and target configurations; see LOCAL_CHANGES.md"
+description = "TLS and cryptography library"
+
+[components.tinyusb]
+name = "TinyUSB"
+supplier = "tinyusb"
+license = "MIT"
+paths = ["lib/LibTinyusb/src/tinyusb/"]
+repository = "lib/LibTinyusb/src/tinyusb"
+parent = "libtinyusb"
+version_file = "lib/LibTinyusb/src/tinyusb/src/tusb_option.h"
+version_regex = 'TUSB_VERSION_MAJOR\s+(\d+).*?TUSB_VERSION_MINOR\s+(\d+).*?TUSB_VERSION_REVISION\s+(\d+)'
+upstream = "pkg:github/hathach/tinyusb@{version}"
+notes = "Duet3D fork"
+description = "USB host and device stack"
+
+[components.qfplib]
+name = "Qfplib-M0-full"
+supplier = "quinapalus"
+license = "GPL-2.0-only"
+paths = ["lib/Qfplib-M0-full/"]
+repository = "lib/Qfplib-M0-full"
+description = "Floating-point library for Cortex-M0"
+
+
+# Third-party code vendored in RepRapFirmware
+
+[components.lwip]
+name = "lwIP"
+supplier = "lwip"
+license = "BSD-3-Clause"
+paths = ["src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/"]
+parent = "reprapfirmware"
+version_file = "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/lwip/init.h"
+version_regex = 'LWIP_VERSION_MAJOR\s+(\d+).*?LWIP_VERSION_MINOR\s+(\d+).*?LWIP_VERSION_REVISION\s+(\d+)'
+cpe = "cpe:2.3:a:lwip_project:lwip:{version}:*:*:*:*:*:*:*"
+upstream = "pkg:generic/lwip@{version}?download_url=https://download.savannah.nongnu.org/releases/lwip/"
+notes = "Modified; see LOCAL_CHANGES.md"
+description = "TCP/IP stack"
+
+[components.mqtt-c]
+name = "MQTT-C"
+supplier = "mqtt-c"
+license = "MIT"
+paths = ["src/RepRapFirmware/src/Networking/MQTT/MQTT_C/"]
+parent = "reprapfirmware"
+version_file = "src/RepRapFirmware/src/Networking/MQTT/MQTT_C/CMakeLists.txt"
+version_regex = 'project\(MQTT-C VERSION ([\d.]+)'
+purl = "pkg:generic/mqtt-c@{version}"
+notes = "The platform abstraction is supplied by RepRapFirmware; the upstream mqtt_pal.c and the examples are not compiled"
+description = "MQTT client"
+
+[components.fatfs-rrf]
+name = "FatFs"
+supplier = "chan"
+license = "LicenseRef-FatFs"
+paths = [
+    "src/RepRapFirmware/src/Libraries/Fatfs/ff.c",
+    "src/RepRapFirmware/src/Libraries/Fatfs/ff.h",
+    "src/RepRapFirmware/src/Libraries/Fatfs/ffconf.h",
+    "src/RepRapFirmware/src/Libraries/Fatfs/ffunicode.c",
+    "src/RepRapFirmware/src/Libraries/Fatfs/diskio.h",
+]
+parent = "reprapfirmware"
+version_file = "src/RepRapFirmware/src/Libraries/Fatfs/ff.h"
+version_regex = 'FatFs - [^\n]*?(R\d+\.\d+\w*)'
+cpe = "cpe:2.3:a:elm-chan:fatfs:{version}:*:*:*:*:*:*:*"
+purl = "pkg:generic/fatfs@{version}"
+description = "FAT file system"
+
+[components.asf-rrf]
+name = "Atmel Software Framework"
+supplier = "microchip"
+license = "LicenseRef-Atmel-ASF AND LicenseRef-Microchip-ASF4"
+paths = [
+    "src/RepRapFirmware/src/Libraries/sd_mmc/",
+    "src/RepRapFirmware/src/Networking/LwipEthernet/GMAC/",
+    "src/RepRapFirmware/src/Hardware/SAME5x/Ethernet/ksz8081rna/",
+    "src/RepRapFirmware/src/Hardware/SAME5x/Ethernet/gmac_phy.c",
+    "src/RepRapFirmware/src/Hardware/SAME70/Ethernet/ksz8081rna/",
+    "src/RepRapFirmware/src/Hardware/SAME70/Ethernet/GmacInterface.cpp",
+    "src/RepRapFirmware/src/Hardware/SAME70/Ethernet/GmacInterface.h",
+    "src/RepRapFirmware/src/Libraries/Fatfs/diskio.cpp",
+    "src/RepRapFirmware/src/Libraries/Fatfs/fattime_rtc.cpp",
+]
+parent = "reprapfirmware"
+notes = "GmacInterface, diskio.cpp and fattime_rtc.cpp are ASF code adapted for RepRapFirmware"
+description = "SD/MMC stack, FatFs glue and Ethernet MAC and PHY drivers"
+
+[components.sha1]
+name = "sha1"
+supplier = "paulej"
+license = "NOASSERTION"  # the file carries a copyright notice but no licence
+paths = ["src/RepRapFirmware/src/Libraries/sha1/"]
+parent = "reprapfirmware"
+version_file = "src/RepRapFirmware/src/Libraries/sha1/sha1.c"
+version_regex = '\$Id: sha1\.c \d+ (\d{4}-\d{2}-\d{2})'
+description = "SHA-1 implementation"
+
+[components.bossa]
+name = "BOSSA"
+supplier = "shumatech"
+license = "BSD-3-Clause"
+paths = ["src/RepRapFirmware/src/bossa/"]
+parent = "reprapfirmware"
+description = "Flash programmer for Microchip SAM microcontrollers, used to update PanelDue"
+
+[components.newlib-rrf]
+name = "newlib (modified functions)"
+supplier = "newlib"
+license = "LicenseRef-Newlib"
+paths = [
+    "src/RepRapFirmware/src/libc/local.h",
+    "src/RepRapFirmware/src/libc/memcmp.c",
+    "src/RepRapFirmware/src/libc/memcpy.c",
+    "src/RepRapFirmware/src/libc/memmove.c",
+    "src/RepRapFirmware/src/libc/memset.c",
+    "src/RepRapFirmware/src/libc/nano-mallocr.c",
+    "src/RepRapFirmware/src/libc/strptime.cpp",
+]
+parent = "reprapfirmware"
+notes = "Copies of newlib functions, modified for aligned access and a smaller RAM footprint; see readme-libc.txt"
+description = "C library functions"
+
+[components.libsupcxx-rrf]
+name = "libsupc++ (modified functions)"
+supplier = "gnu"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+paths = ["src/RepRapFirmware/src/libcpp/"]
+parent = "reprapfirmware"
+notes = "Copies of GNU libsupc++ exception handling, modified to save RAM; see readme-libcpp.txt"
+description = "C++ runtime support functions"
+
+[components.bme280-rrf]
+name = "BME280 Sensor API"
+supplier = "bosch"
+license = "BSD-3-Clause"
+paths = ["src/RepRapFirmware/src/Heating/Sensors/bme280_defs.h"]
+parent = "reprapfirmware"
+version_file = "src/RepRapFirmware/src/Heating/Sensors/bme280_defs.h"
+version_regex = '@version\s+v([\d.]+)'
+purl = "pkg:generic/bme280-sensor-api@{version}"
+notes = "Only the register and calibration definitions; RepRapFirmware's BME280.cpp has portions derived from the upstream driver"
+description = "Bosch BME280 sensor definitions"
+
+[components.bme68x-rrf]
+name = "BME68x Sensor API"
+supplier = "bosch"
+license = "BSD-3-Clause"
+paths = ["src/RepRapFirmware/src/Heating/Sensors/bme68x_defs.h"]
+parent = "reprapfirmware"
+version_file = "src/RepRapFirmware/src/Heating/Sensors/bme68x_defs.h"
+version_regex = '@version\s+v([\d.]+)'
+purl = "pkg:generic/bme68x-sensor-api@{version}"
+notes = "Only the register and calibration definitions; RepRapFirmware's BME68x.cpp has portions derived from the upstream driver"
+description = "Bosch BME68x sensor definitions"
+
+
+# Third-party code vendored in Duet3Expansion
+
+[components.bme280-exp]
+name = "BME280 Sensor API"
+supplier = "bosch"
+license = "BSD-3-Clause"
+paths = ["src/Duet3Expansion/src/Heating/Sensors/bme280_defs.h"]
+parent = "duet3expansion"
+version_file = "src/Duet3Expansion/src/Heating/Sensors/bme280_defs.h"
+version_regex = '@version\s+v([\d.]+)'
+purl = "pkg:generic/bme280-sensor-api@{version}"
+notes = "Only the register and calibration definitions; Duet3Expansion's BME280.cpp has portions derived from the upstream driver"
+description = "Bosch BME280 sensor definitions"
+
+[components.bme68x-exp]
+name = "BME68x Sensor API"
+supplier = "bosch"
+license = "BSD-3-Clause"
+paths = ["src/Duet3Expansion/src/Heating/Sensors/bme68x_defs.h"]
+parent = "duet3expansion"
+version_file = "src/Duet3Expansion/src/Heating/Sensors/bme68x_defs.h"
+version_regex = '@version\s+v([\d.]+)'
+purl = "pkg:generic/bme68x-sensor-api@{version}"
+notes = "Only the register and calibration definitions; Duet3Expansion's BME68x.cpp has portions derived from the upstream driver"
+description = "Bosch BME68x sensor definitions"
+
+
+# Third-party code vendored in DuetIAP
+
+[components.fatfs-iap]
+name = "FatFs"
+supplier = "chan"
+license = "LicenseRef-FatFs"
+paths = ["src/DuetIAP/src/Libraries/Fatfs/"]
+parent = "duetiap"
+version_file = "src/DuetIAP/src/Libraries/Fatfs/ff.h"
+version_regex = 'FatFs - [^\n]*?(R\d+\.\d+\w*)'
+cpe = "cpe:2.3:a:elm-chan:fatfs:{version}:*:*:*:*:*:*:*"
+purl = "pkg:generic/fatfs@{version}"
+description = "FAT file system"
+
+[components.asf-iap]
+name = "Atmel Software Framework"
+supplier = "microchip"
+license = "LicenseRef-Atmel-ASF"
+paths = ["src/DuetIAP/src/Libraries/sd_mmc/"]
+parent = "duetiap"
+description = "SD/MMC stack"
+
+
+# Third-party code vendored in CoreN2G
+
+[components.asf3]
+name = "Atmel Software Framework (ASF 3)"
+supplier = "microchip"
+license = "LicenseRef-Atmel-ASF AND LicenseRef-Microchip-ASF4"
+paths = [
+    "lib/CoreN2G/src/SAM4S_4E_E70/asf/",
+    "lib/CoreN2G/src/SAM4S_4E_E70/Flash.cpp",
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAM4E/Vectors.c",
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAM4E/system_sam4e.h",
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAM4S/Vectors.c",
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAM4S/system_sam4s.h",
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/system_same70.h",
+]
+parent = "coren2g"
+description = "Drivers and services for SAM4E, SAM4S and SAM E70 microcontrollers"
+
+[components.asf4]
+name = "Microchip Advanced Software Framework (ASF 4)"
+supplier = "microchip"
+license = "LicenseRef-Microchip-ASF4 AND LicenseRef-Atmel-ASF"
+paths = [
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/aes/",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/Config/",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/hal/",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/hpl/",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/hri/",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/pukcc/",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/Sdhc.cpp",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/Sdhc.h",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/usb/",
+    "lib/CoreN2G/src/SAME5x_C21/SAMC21/Config/",
+    "lib/CoreN2G/src/SAME5x_C21/SAMC21/hal/",
+    "lib/CoreN2G/src/SAME5x_C21/SAMC21/hpl/",
+    "lib/CoreN2G/src/SAME5x_C21/SAMC21/hri/",
+]
+parent = "coren2g"
+description = "Drivers for SAM E5x and SAM C21 microcontrollers"
+
+[components.microchip-startup]
+name = "Microchip device start-up code"
+supplier = "microchip"
+license = "Apache-2.0"
+paths = [
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/Startup.cpp",
+    "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/Vectors.c",
+    "lib/CoreN2G/src/SAME5x_C21/SAMC21/Vectors.c",
+    "lib/CoreN2G/src/SAME5x_C21/SAME5x/Vectors.c",
+    "lib/CoreN2G/src/STM32/STM32H5/Vectors.c",
+]
+parent = "coren2g"
+notes = "Start-up files from the Microchip device family packs, adapted for each device; the STM32H5 vector table is adapted from the SAME54 one"
+description = "Reset handlers and interrupt vector tables"
+
+[components.st-dwt]
+name = "STMicroelectronics DWT delay functions"
+supplier = "st"
+license = "BSD-3-Clause"
+paths = ["lib/CoreN2G/src/STM32/dwt.c", "lib/CoreN2G/src/STM32/dwt.h"]
+parent = "coren2g"
+description = "Cycle counter delays for STM32"
+
+[components.arduino-core]
+name = "Arduino SAM core"
+supplier = "arduino"
+license = "LGPL-2.1-or-later"
+paths = [
+    "lib/CoreN2G/src/Print.h",
+    "lib/CoreN2G/src/Wire.h",
+    "lib/CoreN2G/src/SAM4S_4E_E70/AsyncSerial.cpp",
+    "lib/CoreN2G/src/SAM4S_4E_E70/AsyncSerial.h",
+    "lib/CoreN2G/src/SAM4S_4E_E70/Interrupts.cpp",
+    "lib/CoreN2G/src/SAM4S_4E_E70/Reset.cpp",
+    "lib/CoreN2G/src/SAM4S_4E_E70/Reset.h",
+    "lib/CoreN2G/src/SAM4S_4E_E70/Wire.cpp",
+    "lib/CoreN2G/src/RP2040/AnalogOut.cpp",
+    "lib/CoreN2G/src/RP2040/Interrupts.cpp",
+]
+parent = "coren2g"
+upstream = "pkg:github/arduino/arduinocore-sam"
+notes = "Files of the Arduino SAM core rewritten for Duet3D firmware; the upstream release is not recorded"
+description = "Serial, I2C, interrupt and reset functions"
+
+[components.arduino-pico-usb]
+name = "Arduino-Pico shared USB"
+supplier = "philhower"
+license = "LGPL-2.1-or-later"
+paths = ["lib/CoreN2G/src/TinyUsbInterface.cpp", "lib/CoreN2G/src/TinyUsbInterface.h"]
+parent = "coren2g"
+upstream = "pkg:github/earlephilhower/arduino-pico"
+notes = "Adapted from the Arduino-Pico core's USB code; the upstream release is not recorded"
+description = "TinyUSB interface shared between USB endpoints"
+
+[components.cmsis]
+name = "CMSIS"
+supplier = "arm"
+license = "Apache-2.0"
+paths = ["lib/CoreN2G/src/arm/CMSIS/"]
+parent = "coren2g"
+version = "5.4.0"
+purl = "pkg:github/arm-software/cmsis_5@{version}"
+description = "Cortex Microcontroller Software Interface Standard"
+
+[components.samc21-dfp]
+name = "Microchip SAMC21 Device Family Pack"
+supplier = "microchip"
+license = "Apache-2.0"
+paths = ["lib/CoreN2G/src/atmel/SAMC21_DFP/"]
+parent = "coren2g"
+version = "1.2.176"
+description = "SAM C21 device headers"
+
+[components.same51-dfp]
+name = "Microchip SAME51 Device Family Pack"
+supplier = "microchip"
+license = "Apache-2.0"
+paths = ["lib/CoreN2G/src/atmel/SAME51_DFP/"]
+parent = "coren2g"
+version = "1.1.139"
+description = "SAM E51 device headers"
+
+[components.same54-dfp]
+name = "Microchip SAME54 Device Family Pack"
+supplier = "microchip"
+license = "Apache-2.0"
+paths = ["lib/CoreN2G/src/atmel/SAME54_DFP/"]
+parent = "coren2g"
+version = "1.1.134"
+description = "SAM E54 device headers"
+
+[components.stm32h5-hal]
+name = "STM32H5xx HAL Driver"
+supplier = "st"
+license = "BSD-3-Clause"
+paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/"]
+parent = "coren2g"
+version_file = "lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/Src/stm32h5xx_hal.c"
+version_regex = 'HAL_VERSION_MAIN\s+\((0x\w+)UL\).*?HAL_VERSION_SUB1\s+\((0x\w+)UL\).*?HAL_VERSION_SUB2\s+\((0x\w+)UL\)'
+purl = "pkg:github/stmicroelectronics/stm32h5xx-hal-driver@v{version}"
+description = "STM32H5 hardware abstraction layer"
+
+[components.stm32h5-cmsis-device]
+name = "STM32H5xx CMSIS Device"
+supplier = "st"
+license = "Apache-2.0"
+paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Device/ST/STM32H5xx/"]
+parent = "coren2g"
+description = "STM32H5 device headers"
+
+[components.stm32-cmsis-core]
+name = "CMSIS-Core(M)"
+supplier = "arm"
+license = "Apache-2.0"
+paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Include/"]
+parent = "coren2g"
+version_file = "lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Include/cmsis_version.h"
+version_regex = '__CM_CMSIS_VERSION_MAIN\s+\(\s*(\d+)U\).*?__CM_CMSIS_VERSION_SUB\s+\(\s*(\d+)U\)'
+description = "Cortex-M core headers, as distributed with STM32CubeH5"
+
+[components.stm32cubemx]
+name = "STM32CubeMX generated code"
+supplier = "st"
+license = "LicenseRef-STMicroelectronics-AS-IS"
+paths = ["lib/CoreN2G/src/STMCubeMX/Core/"]
+parent = "coren2g"
+description = "STM32H5 configuration headers"
+
+
+# Third-party code vendored in RRFLibraries
+
+[components.printf-stdarg]
+name = "printf-stdarg"
+supplier = "menie"
+license = "LGPL-2.0-or-later"
+paths = ["lib/RRFLibraries/src/General/SafeVsnprintf.cpp"]
+parent = "rrflibraries"
+notes = "Georges Menie's printf, by way of the FreeRTOS ports; converted to C++ and extended with floating point formats by Duet3D"
+description = "printf formatting"
+
+
+# The toolchain's libraries, linked into the images
+
+[components.newlib]
+name = "newlib"
+supplier = "newlib"
+license = "LicenseRef-Newlib"
+paths = ["@toolchain/arm-none-eabi/include/"]
+archives = ["libc.a", "libc_nano.a", "libg.a", "libg_nano.a", "libm.a", "libnosys.a", "crt0.o"]
+version_file = "@toolchain/arm-none-eabi/include/_newlib_version.h"
+version_regex = '_NEWLIB_VERSION\s+"([^"]+)"'
+cpe = "cpe:2.3:a:newlib_project:newlib:{version}:*:*:*:*:*:*:*"
+description = "C library, as built in the Arm GNU Toolchain"
+
+[components.libstdcxx]
+name = "libstdc++"
+supplier = "gnu"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+paths = ["@toolchain/arm-none-eabi/include/c++/"]
+archives = ["libstdc++.a", "libstdc++_nano.a", "libsupc++.a", "libsupc++_nano.a"]
+version_file = "@compiler"
+version_regex = '\) (\d+\.\d+\.\d+)'
+cpe = "cpe:2.3:a:gnu:gcc:{version}:*:*:*:*:*:*:*"
+description = "C++ standard library, as built in the Arm GNU Toolchain"
+
+[components.libgcc]
+name = "libgcc"
+supplier = "gnu"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+paths = ["@toolchain/lib/gcc/"]
+archives = ["libgcc.a", "crti.o", "crtn.o", "crtbegin.o", "crtend.o"]
+version_file = "@compiler"
+version_regex = '\) (\d+\.\d+\.\d+)'
+cpe = "cpe:2.3:a:gnu:gcc:{version}:*:*:*:*:*:*:*"
+description = "GCC runtime library and compiler headers, as built in the Arm GNU Toolchain"
