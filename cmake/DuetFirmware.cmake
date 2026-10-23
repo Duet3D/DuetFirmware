@@ -10,6 +10,34 @@ find_program(CRC_APPENDER CrcAppender
     PATHS "${CMAKE_CURRENT_LIST_DIR}/../src/RepRapFirmware/Tools/CrcAppender/${_duet_host_os}-${CMAKE_HOST_SYSTEM_PROCESSOR}"
     REQUIRED)
 
+# duet_relative_prefix_maps(<directory>)
+#
+# ccache's base_dir hands the compiler each source under it as a path relative to the build tree
+# (../../lib/CoreN2G/src/Cache.cpp), which the -fmacro-prefix-map=<absolute directory>/= options that
+# make __FILE__ relative to a project's root no longer match. This gives every target in <directory>
+# and below such a map for the relative path too, so __FILE__ is the same with ccache as without.
+function(duet_relative_prefix_maps DIRECTORY)
+    get_directory_property(_targets DIRECTORY "${DIRECTORY}" BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        get_target_property(_type ${_target} TYPE)
+        if(NOT _type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|OBJECT_LIBRARY)$")
+            continue()
+        endif()
+        get_target_property(_options ${_target} COMPILE_OPTIONS)
+        foreach(_option IN LISTS _options)
+            if(_option MATCHES "^-fmacro-prefix-map=(/.+)/=$")
+                # Ninja compiles in the top of the build tree, which ccache makes the paths relative to
+                file(RELATIVE_PATH _relative "${CMAKE_BINARY_DIR}" "${CMAKE_MATCH_1}")
+                target_compile_options(${_target} PRIVATE "-fmacro-prefix-map=${_relative}/=")
+            endif()
+        endforeach()
+    endforeach()
+    get_directory_property(_subdirectories DIRECTORY "${DIRECTORY}" SUBDIRECTORIES)
+    foreach(_subdirectory IN LISTS _subdirectories)
+        duet_relative_prefix_maps("${_subdirectory}")
+    endforeach()
+endfunction()
+
 # duet_firmware_executable(<target> OUTPUT_NAME <name> LINKER_SCRIPT <path> SOURCES <source>...)
 #
 # A firmware image: <name>.elf and its <name>.map at the top of the build tree, linked with the

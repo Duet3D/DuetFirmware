@@ -47,3 +47,7 @@ include(src/${DUET_PROJECT}/Boards.cmake)
 
 add_subdirectory(lib)
 add_subdirectory(src/${DUET_PROJECT})
+
+if(DUET_CCACHE AND CCACHE)
+    duet_relative_prefix_maps(${CMAKE_CURRENT_SOURCE_DIR})
+endif()
