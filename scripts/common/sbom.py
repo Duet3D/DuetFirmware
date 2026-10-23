@@ -38,6 +38,13 @@ class SbomError(Exception):
 # The manifest
 
 
+@cache
+def submodules() -> tuple[str, ...]:
+    """The paths of the workspace's submodules, nested ones included, from the repository root."""
+    status = git(ROOT, 'submodule', 'status', '--recursive')
+    return tuple(line[1:].split()[1] for line in status.splitlines())
+
+
 @dataclass(frozen=True)
 class Organisation:
     name: str
@@ -96,11 +103,15 @@ def load_manifest(path: Path = MANIFEST) -> Manifest:
         for ref in re.findall(r'LicenseRef-[\w.-]+', license):
             if ref not in licenses:
                 raise SbomError(f'{path.name}: component {id} uses {ref}, which [licenses] does not define')
+        repository = text('repository')
+        if repository is not None and repository not in submodules():
+            raise SbomError(f'{path.name}: component {id} has repository {repository}, which is not a submodule')
         if (entry.get('version_file') is None) != (entry.get('version_regex') is None):
             raise SbomError(f'{path.name}: component {id} needs both version_file and version_regex, or neither')
         components[id] = Component(
             id=id, name=str(entry['name']), supplier=suppliers[supplier], license=license,
-            paths=strings('paths'), archives=strings('archives'), repository=text('repository'),
+            paths=strings('paths') or ((f'{repository}/',) if repository else ()), archives=strings('archives'),
+            repository=repository,
             version=text('version'), version_file=text('version_file'), version_regex=text('version_regex'),
             parent=None, cpe=text('cpe'), purl=text('purl'), upstream=text('upstream'),
             notes=text('notes'), description=text('description'))
@@ -247,8 +258,11 @@ def file_key(path: Path, build: Build) -> str:
 def assign(inputs: Inputs, build: Build, manifest: Manifest) -> dict[str, set[Path]]:
     """The files of each component in the image. A file belongs to the component with the longest
     path that contains it; the files the build generated belong to its project."""
-    prefixes = sorted(((p, c.id) for c in manifest.components.values() for p in c.paths),
-                      key=lambda pc: len(pc[0]), reverse=True)
+    # A submodule without a component has no owner: its files are not the component's it is nested in
+    owned = {c.repository for c in manifest.components.values()}
+    prefixes: list[tuple[str, str | None]] = [(p, c.id) for c in manifest.components.values() for p in c.paths]
+    prefixes += [(f'{s}/', None) for s in submodules() if s not in owned]
+    prefixes.sort(key=lambda pc: len(pc[0]), reverse=True)
     archives = {a: c.id for c in manifest.components.values() for a in c.archives}
     project = next((c.id for c in manifest.components.values() if c.repository == f'src/{build.project}'), None)
     assigned: dict[str, set[Path]] = {}

@@ -14,9 +14,10 @@
 #   supplier            a [suppliers] id
 #   license             an SPDX licence expression, or NOASSERTION if the licence is not known
 #   paths               files and directories (ending in /) it is made of, from the repository root,
-#                       or from the toolchain's install directory if they start with @toolchain/
+#                       or from the toolchain's install directory if they start with @toolchain/;
+#                       without it, the directory of its repository
 #   archives            toolchain libraries and objects (libc.a, crt0.o) it is made of
-#   repository          the git repository it comes from: its commit and URL go in the SBOM
+#   repository          the submodule it comes from: its commit and URL go in the SBOM
 #   version             its version, if it cannot be read from the sources
 #   version_file        the file to read its version from (@compiler is the output of gcc --version)
 #   version_regex       the regex that finds it there; its groups are joined with dots, numbers
@@ -137,7 +138,6 @@ url = "https://github.com/Duet3D/CoreN2G/tree/master/src/STMCubeMX/Core"
 name = "RepRapFirmware"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["src/RepRapFirmware/"]
 repository = "src/RepRapFirmware"
 version_file = "src/RepRapFirmware/src/Version.h"
 version_regex = 'MAIN_VERSION\s+"([^"]+)"'
@@ -147,7 +147,6 @@ description = "Firmware for Duet 3 main boards"
 name = "Duet3Expansion"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["src/Duet3Expansion/"]
 repository = "src/Duet3Expansion"
 version_file = "src/Duet3Expansion/src/Version.h"
 version_regex = 'define VERSION\s+"([^"]+)"'
@@ -157,7 +156,6 @@ description = "Firmware for Duet 3 expansion and tool boards"
 name = "Duet3Bootloader"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["src/Duet3Bootloader/"]
 repository = "src/Duet3Bootloader"
 version_file = "src/Duet3Bootloader/src/Version.h"
 version_regex = 'VERSION_TEXT\s+"([^ "]+)'
@@ -167,7 +165,6 @@ description = "Bootloaders and CAN in-application programmers for Duet 3 boards"
 name = "DuetIAP"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["src/DuetIAP/"]
 repository = "src/DuetIAP"
 version_file = "src/DuetIAP/src/Version.h"
 version_regex = 'VERSION_TEXT\s+"([^"]+)"'
@@ -180,7 +177,6 @@ description = "In-application programmers that update Duet main board firmware"
 name = "CoreN2G"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["lib/CoreN2G/"]
 repository = "lib/CoreN2G"
 description = "Hardware abstraction layer for Duet3D firmware"
 
@@ -188,7 +184,6 @@ description = "Hardware abstraction layer for Duet3D firmware"
 name = "CANlib"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["lib/CANlib/"]
 repository = "lib/CANlib"
 description = "CAN message definitions shared by Duet 3 main and expansion boards"
 
@@ -196,7 +191,6 @@ description = "CAN message definitions shared by Duet 3 main and expansion board
 name = "RRFLibraries"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["lib/RRFLibraries/"]
 repository = "lib/RRFLibraries"
 description = "General-purpose, maths and RTOS interface classes shared by Duet3D firmware"
 
@@ -204,7 +198,6 @@ description = "General-purpose, maths and RTOS interface classes shared by Duet3
 name = "WiFiSocketServerRTOS"
 supplier = "duet3d"
 license = "GPL-3.0-only"
-paths = ["lib/WiFiSocketServerRTOS/"]
 repository = "lib/WiFiSocketServerRTOS"
 description = "Message formats of the WiFi module firmware, which has an SBOM of its own"
 
@@ -212,7 +205,6 @@ description = "Message formats of the WiFi module firmware, which has an SBOM of
 name = "LibTinyusb"
 supplier = "duet3d"
 license = "MIT"
-paths = ["lib/LibTinyusb/"]
 repository = "lib/LibTinyusb"
 description = "TinyUSB build and configuration for Duet3D firmware"
 
@@ -223,7 +215,6 @@ description = "TinyUSB build and configuration for Duet3D firmware"
 name = "FreeRTOS-Kernel"
 supplier = "freertos"
 license = "MIT"
-paths = ["lib/FreeRTOS/"]
 repository = "lib/FreeRTOS"
 version_file = "lib/FreeRTOS/src/include/task.h"
 version_regex = 'tskKERNEL_VERSION_NUMBER\s+"V([^"]+)"'
@@ -236,7 +227,6 @@ description = "Real-time operating system kernel"
 name = "Mbed TLS"
 supplier = "mbedtls"
 license = "Apache-2.0 OR GPL-2.0-or-later"
-paths = ["lib/LibMbedTls/"]
 repository = "lib/LibMbedTls"
 version_file = "lib/LibMbedTls/include/mbedtls/build_info.h"
 version_regex = 'MBEDTLS_VERSION_STRING\s+"([^"]+)"'
@@ -249,7 +239,6 @@ description = "TLS and cryptography library"
 name = "TinyUSB"
 supplier = "tinyusb"
 license = "MIT"
-paths = ["lib/LibTinyusb/src/tinyusb/"]
 repository = "lib/LibTinyusb/src/tinyusb"
 version_file = "lib/LibTinyusb/src/tinyusb/src/tusb_option.h"
 version_regex = 'TUSB_VERSION_MAJOR\s+(\d+).*?TUSB_VERSION_MINOR\s+(\d+).*?TUSB_VERSION_REVISION\s+(\d+)'
@@ -261,7 +250,6 @@ description = "USB host and device stack"
 name = "Qfplib-M0-full"
 supplier = "quinapalus"
 license = "GPL-2.0-only"
-paths = ["lib/Qfplib-M0-full/"]
 repository = "lib/Qfplib-M0-full"
 description = "Floating-point library for Cortex-M0"
 
