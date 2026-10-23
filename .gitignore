@@ -365,3 +365,4 @@ $RECYCLE.BIN/
 !lib/
 !pyrightconfig.json
 .claude/
+.vscode/settings.json
