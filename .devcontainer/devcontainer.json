@@ -35,7 +35,10 @@
 					{ "name": "Release", "makeArgs": ["-j16"] },
 					{ "name": "Debug", "makeArgs": ["-j16", "DEBUG=1"] }
 				],
-				"makefile.dryrunSwitches": ["--always-make", "--keep-going", "--print-directory", "-j1"]
+				"makefile.dryrunSwitches": ["--always-make", "--keep-going", "--print-directory", "-j1"],
+				"markdown.copyFiles.destination": {
+					"**/*.md": "/docs/images/${fileName}"
+				}
 			}
 		}
 	},
