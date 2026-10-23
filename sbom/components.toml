@@ -3,8 +3,9 @@
 # The SBOM of a board lists the components whose files its build compiled and linked: the sources and
 # headers of the objects in the image (from the build's Ninja dependencies and linker map) and the
 # toolchain's libraries it linked. Each file belongs to the component with the longest path that
-# contains it, so a library vendored inside another component gets its own entry. Every file must
-# belong to one: scripts/sbom.py fails, naming the files, when new code is not covered here.
+# contains it, so a library vendored inside another component gets its own entry; it is vendored in
+# the component with the longest directory that contains its paths. Every file must belong to one:
+# scripts/sbom.py fails, naming the files, when new code is not covered here.
 #
 # [suppliers.<id>]      who makes a component: name and url
 # [licenses.<id>]       a LicenseRef-* licence that has no SPDX identifier: name and url of its text
@@ -20,7 +21,6 @@
 #   version_file        the file to read its version from (@compiler is the output of gcc --version)
 #   version_regex       the regex that finds it there; its groups are joined with dots, numbers
 #                       losing leading zeros and 0x hex numbers converted to decimal
-#   parent              the component it is vendored in
 #   cpe, purl           identifiers for vulnerability databases; {version} is replaced
 #   upstream            purl of the project it is a fork or copy of, if it has been modified
 #   notes               how it differs from upstream
@@ -251,7 +251,6 @@ supplier = "tinyusb"
 license = "MIT"
 paths = ["lib/LibTinyusb/src/tinyusb/"]
 repository = "lib/LibTinyusb/src/tinyusb"
-parent = "libtinyusb"
 version_file = "lib/LibTinyusb/src/tinyusb/src/tusb_option.h"
 version_regex = 'TUSB_VERSION_MAJOR\s+(\d+).*?TUSB_VERSION_MINOR\s+(\d+).*?TUSB_VERSION_REVISION\s+(\d+)'
 upstream = "pkg:github/hathach/tinyusb@{version}"
@@ -274,7 +273,6 @@ name = "lwIP"
 supplier = "lwip"
 license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/"]
-parent = "reprapfirmware"
 version_file = "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/lwip/init.h"
 version_regex = 'LWIP_VERSION_MAJOR\s+(\d+).*?LWIP_VERSION_MINOR\s+(\d+).*?LWIP_VERSION_REVISION\s+(\d+)'
 cpe = "cpe:2.3:a:lwip_project:lwip:{version}:*:*:*:*:*:*:*"
@@ -287,7 +285,6 @@ name = "MQTT-C"
 supplier = "mqtt-c"
 license = "MIT"
 paths = ["src/RepRapFirmware/src/Networking/MQTT/MQTT_C/"]
-parent = "reprapfirmware"
 version_file = "src/RepRapFirmware/src/Networking/MQTT/MQTT_C/CMakeLists.txt"
 version_regex = 'project\(MQTT-C VERSION ([\d.]+)'
 purl = "pkg:generic/mqtt-c@{version}"
@@ -305,7 +302,6 @@ paths = [
     "src/RepRapFirmware/src/Libraries/Fatfs/ffunicode.c",
     "src/RepRapFirmware/src/Libraries/Fatfs/diskio.h",
 ]
-parent = "reprapfirmware"
 version_file = "src/RepRapFirmware/src/Libraries/Fatfs/ff.h"
 version_regex = 'FatFs - [^\n]*?(R\d+\.\d+\w*)'
 cpe = "cpe:2.3:a:elm-chan:fatfs:{version}:*:*:*:*:*:*:*"
@@ -327,7 +323,6 @@ paths = [
     "src/RepRapFirmware/src/Libraries/Fatfs/diskio.cpp",
     "src/RepRapFirmware/src/Libraries/Fatfs/fattime_rtc.cpp",
 ]
-parent = "reprapfirmware"
 notes = "GmacInterface, diskio.cpp and fattime_rtc.cpp are ASF code adapted for RepRapFirmware"
 description = "SD/MMC stack, FatFs glue and Ethernet MAC and PHY drivers"
 
@@ -336,7 +331,6 @@ name = "sha1"
 supplier = "paulej"
 license = "NOASSERTION"  # the file carries a copyright notice but no licence
 paths = ["src/RepRapFirmware/src/Libraries/sha1/"]
-parent = "reprapfirmware"
 version_file = "src/RepRapFirmware/src/Libraries/sha1/sha1.c"
 version_regex = '\$Id: sha1\.c \d+ (\d{4}-\d{2}-\d{2})'
 description = "SHA-1 implementation"
@@ -346,7 +340,6 @@ name = "BOSSA"
 supplier = "shumatech"
 license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/bossa/"]
-parent = "reprapfirmware"
 description = "Flash programmer for Microchip SAM microcontrollers, used to update PanelDue"
 
 [components.newlib-rrf]
@@ -362,7 +355,6 @@ paths = [
     "src/RepRapFirmware/src/libc/nano-mallocr.c",
     "src/RepRapFirmware/src/libc/strptime.cpp",
 ]
-parent = "reprapfirmware"
 notes = "Copies of newlib functions, modified for aligned access and a smaller RAM footprint; see readme-libc.txt"
 description = "C library functions"
 
@@ -371,7 +363,6 @@ name = "libsupc++ (modified functions)"
 supplier = "gnu"
 license = "GPL-3.0-or-later WITH GCC-exception-3.1"
 paths = ["src/RepRapFirmware/src/libcpp/"]
-parent = "reprapfirmware"
 notes = "Copies of GNU libsupc++ exception handling, modified to save RAM; see readme-libcpp.txt"
 description = "C++ runtime support functions"
 
@@ -380,7 +371,6 @@ name = "BME280 Sensor API"
 supplier = "bosch"
 license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/Heating/Sensors/bme280_defs.h"]
-parent = "reprapfirmware"
 version_file = "src/RepRapFirmware/src/Heating/Sensors/bme280_defs.h"
 version_regex = '@version\s+v([\d.]+)'
 purl = "pkg:generic/bme280-sensor-api@{version}"
@@ -392,7 +382,6 @@ name = "BME68x Sensor API"
 supplier = "bosch"
 license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/Heating/Sensors/bme68x_defs.h"]
-parent = "reprapfirmware"
 version_file = "src/RepRapFirmware/src/Heating/Sensors/bme68x_defs.h"
 version_regex = '@version\s+v([\d.]+)'
 purl = "pkg:generic/bme68x-sensor-api@{version}"
@@ -407,7 +396,6 @@ name = "BME280 Sensor API"
 supplier = "bosch"
 license = "BSD-3-Clause"
 paths = ["src/Duet3Expansion/src/Heating/Sensors/bme280_defs.h"]
-parent = "duet3expansion"
 version_file = "src/Duet3Expansion/src/Heating/Sensors/bme280_defs.h"
 version_regex = '@version\s+v([\d.]+)'
 purl = "pkg:generic/bme280-sensor-api@{version}"
@@ -419,7 +407,6 @@ name = "BME68x Sensor API"
 supplier = "bosch"
 license = "BSD-3-Clause"
 paths = ["src/Duet3Expansion/src/Heating/Sensors/bme68x_defs.h"]
-parent = "duet3expansion"
 version_file = "src/Duet3Expansion/src/Heating/Sensors/bme68x_defs.h"
 version_regex = '@version\s+v([\d.]+)'
 purl = "pkg:generic/bme68x-sensor-api@{version}"
@@ -434,7 +421,6 @@ name = "FatFs"
 supplier = "chan"
 license = "LicenseRef-FatFs"
 paths = ["src/DuetIAP/src/Libraries/Fatfs/"]
-parent = "duetiap"
 version_file = "src/DuetIAP/src/Libraries/Fatfs/ff.h"
 version_regex = 'FatFs - [^\n]*?(R\d+\.\d+\w*)'
 cpe = "cpe:2.3:a:elm-chan:fatfs:{version}:*:*:*:*:*:*:*"
@@ -446,7 +432,6 @@ name = "Atmel Software Framework"
 supplier = "microchip"
 license = "LicenseRef-Atmel-ASF"
 paths = ["src/DuetIAP/src/Libraries/sd_mmc/"]
-parent = "duetiap"
 description = "SD/MMC stack"
 
 
@@ -465,7 +450,6 @@ paths = [
     "lib/CoreN2G/src/SAM4S_4E_E70/SAM4S/system_sam4s.h",
     "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/system_same70.h",
 ]
-parent = "coren2g"
 description = "Drivers and services for SAM4E, SAM4S and SAM E70 microcontrollers"
 
 [components.asf4]
@@ -487,7 +471,6 @@ paths = [
     "lib/CoreN2G/src/SAME5x_C21/SAMC21/hpl/",
     "lib/CoreN2G/src/SAME5x_C21/SAMC21/hri/",
 ]
-parent = "coren2g"
 description = "Drivers for SAM E5x and SAM C21 microcontrollers"
 
 [components.microchip-startup]
@@ -501,7 +484,6 @@ paths = [
     "lib/CoreN2G/src/SAME5x_C21/SAME5x/Vectors.c",
     "lib/CoreN2G/src/STM32/STM32H5/Vectors.c",
 ]
-parent = "coren2g"
 notes = "Start-up files from the Microchip device family packs, adapted for each device; the STM32H5 vector table is adapted from the SAME54 one"
 description = "Reset handlers and interrupt vector tables"
 
@@ -510,7 +492,6 @@ name = "STMicroelectronics DWT delay functions"
 supplier = "st"
 license = "BSD-3-Clause"
 paths = ["lib/CoreN2G/src/STM32/dwt.c", "lib/CoreN2G/src/STM32/dwt.h"]
-parent = "coren2g"
 description = "Cycle counter delays for STM32"
 
 [components.arduino-core]
@@ -529,7 +510,6 @@ paths = [
     "lib/CoreN2G/src/RP2040/AnalogOut.cpp",
     "lib/CoreN2G/src/RP2040/Interrupts.cpp",
 ]
-parent = "coren2g"
 upstream = "pkg:github/arduino/arduinocore-sam"
 notes = "Files of the Arduino SAM core rewritten for Duet3D firmware; the upstream release is not recorded"
 description = "Serial, I2C, interrupt and reset functions"
@@ -539,7 +519,6 @@ name = "Arduino-Pico shared USB"
 supplier = "philhower"
 license = "LGPL-2.1-or-later"
 paths = ["lib/CoreN2G/src/TinyUsbInterface.cpp", "lib/CoreN2G/src/TinyUsbInterface.h"]
-parent = "coren2g"
 upstream = "pkg:github/earlephilhower/arduino-pico"
 notes = "Adapted from the Arduino-Pico core's USB code; the upstream release is not recorded"
 description = "TinyUSB interface shared between USB endpoints"
@@ -549,7 +528,6 @@ name = "CMSIS"
 supplier = "arm"
 license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/arm/CMSIS/"]
-parent = "coren2g"
 version = "5.4.0"
 purl = "pkg:github/arm-software/cmsis_5@{version}"
 description = "Cortex Microcontroller Software Interface Standard"
@@ -559,7 +537,6 @@ name = "Microchip SAMC21 Device Family Pack"
 supplier = "microchip"
 license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/atmel/SAMC21_DFP/"]
-parent = "coren2g"
 version = "1.2.176"
 description = "SAM C21 device headers"
 
@@ -568,7 +545,6 @@ name = "Microchip SAME51 Device Family Pack"
 supplier = "microchip"
 license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/atmel/SAME51_DFP/"]
-parent = "coren2g"
 version = "1.1.139"
 description = "SAM E51 device headers"
 
@@ -577,7 +553,6 @@ name = "Microchip SAME54 Device Family Pack"
 supplier = "microchip"
 license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/atmel/SAME54_DFP/"]
-parent = "coren2g"
 version = "1.1.134"
 description = "SAM E54 device headers"
 
@@ -586,7 +561,6 @@ name = "STM32H5xx HAL Driver"
 supplier = "st"
 license = "BSD-3-Clause"
 paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/"]
-parent = "coren2g"
 version_file = "lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/Src/stm32h5xx_hal.c"
 version_regex = 'HAL_VERSION_MAIN\s+\((0x\w+)UL\).*?HAL_VERSION_SUB1\s+\((0x\w+)UL\).*?HAL_VERSION_SUB2\s+\((0x\w+)UL\)'
 purl = "pkg:github/stmicroelectronics/stm32h5xx-hal-driver@v{version}"
@@ -597,7 +571,6 @@ name = "STM32H5xx CMSIS Device"
 supplier = "st"
 license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Device/ST/STM32H5xx/"]
-parent = "coren2g"
 description = "STM32H5 device headers"
 
 [components.stm32-cmsis-core]
@@ -605,7 +578,6 @@ name = "CMSIS-Core(M)"
 supplier = "arm"
 license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Include/"]
-parent = "coren2g"
 version_file = "lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Include/cmsis_version.h"
 version_regex = '__CM_CMSIS_VERSION_MAIN\s+\(\s*(\d+)U\).*?__CM_CMSIS_VERSION_SUB\s+\(\s*(\d+)U\)'
 description = "Cortex-M core headers, as distributed with STM32CubeH5"
@@ -615,7 +587,6 @@ name = "STM32CubeMX generated code"
 supplier = "st"
 license = "LicenseRef-STMicroelectronics-AS-IS"
 paths = ["lib/CoreN2G/src/STMCubeMX/Core/"]
-parent = "coren2g"
 description = "STM32H5 configuration headers"
 
 
@@ -626,7 +597,6 @@ name = "printf-stdarg"
 supplier = "menie"
 license = "LGPL-2.0-or-later"
 paths = ["lib/RRFLibraries/src/General/SafeVsnprintf.cpp"]
-parent = "rrflibraries"
 notes = "Georges Menie's printf, by way of the FreeRTOS ports; converted to C++ and extended with floating point formats by Duet3D"
 description = "printf formatting"
 

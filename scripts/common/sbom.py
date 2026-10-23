@@ -19,7 +19,7 @@ import subprocess
 import tomllib
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import cast
@@ -60,7 +60,7 @@ class Component:
     version: str | None
     version_file: str | None
     version_regex: str | None
-    parent: str | None
+    parent: str | None  # not in the manifest: the component whose paths most closely contain its own
     cpe: str | None
     purl: str | None
     upstream: str | None
@@ -76,7 +76,7 @@ class Manifest:
 
 
 def load_manifest(path: Path = MANIFEST) -> Manifest:
-    """The manifest, checked for references to suppliers, licences and parents it does not define."""
+    """The manifest, checked for references to suppliers and licences it does not define."""
     document = cast(dict[str, dict[str, dict[str, object]]], tomllib.loads(path.read_text()))
     suppliers = {k: Organisation(str(v['name']), str(v['url'])) for k, v in document['suppliers'].items()}
     licenses = {k: Organisation(str(v['name']), str(v['url'])) for k, v in document.get('licenses', {}).items()}
@@ -102,12 +102,27 @@ def load_manifest(path: Path = MANIFEST) -> Manifest:
             id=id, name=str(entry['name']), supplier=suppliers[supplier], license=license,
             paths=strings('paths'), archives=strings('archives'), repository=text('repository'),
             version=text('version'), version_file=text('version_file'), version_regex=text('version_regex'),
-            parent=text('parent'), cpe=text('cpe'), purl=text('purl'), upstream=text('upstream'),
+            parent=None, cpe=text('cpe'), purl=text('purl'), upstream=text('upstream'),
             notes=text('notes'), description=text('description'))
-    for c in components.values():
-        if c.parent is not None and c.parent not in components:
-            raise SbomError(f'{path.name}: component {c.id} has unknown parent {c.parent}')
+    components = {id: replace(c, parent=parent_of(c, components.values(), path)) for id, c in components.items()}
     return Manifest(components, licenses, suppliers['duet3d'])
+
+
+def parent_of(c: Component, components: Iterable[Component], manifest: Path) -> str | None:
+    """The component c is vendored in: the one with the longest directory that contains c's paths. The
+    toolchain's libraries are installed side by side, not vendored in each other, so they have none."""
+    parents: set[str] = set()
+    for p in c.paths:
+        if p.startswith(TOOLCHAIN_PREFIX):
+            continue
+        containing = [(q, other.id) for other in components if other is not c
+                      for q in other.paths if q.endswith('/') and p != q and p.startswith(q)]
+        if containing:
+            parents.add(max(containing, key=lambda qo: len(qo[0]))[1])
+    if len(parents) > 1:
+        raise SbomError(f'{manifest.name}: component {c.id} has paths in more than one component: '
+                        + ', '.join(sorted(parents)))
+    return next(iter(parents), None)
 
 
 # What the build put in the image
