@@ -1,0 +1,81 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Build, Flash & Debug",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/${input:board}-debug/vscode/firmware.elf",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "arm-none-eabi-gdb",
+            "miDebuggerServerAddress": "${input:gdbServer}",
+            "preLaunchTask": "Build Debug Firmware",
+            "launchCompleteCommand": "exec-continue",
+            "setupCommands": [
+                {
+                    "text": "-enable-pretty-printing",
+                    "ignoreFailures": true
+                }
+            ],
+            // Flash the .bin rather than the .elf: only the .bin has the CRC that the bootloaders check before starting the firmware
+            "postRemoteConnectCommands": [
+                { "text": "monitor reset" },
+                { "text": "monitor halt" },
+                { "text": "set gnutarget binary" },
+                { "text": "eval \"load ${workspaceFolder}/build/${input:board}-debug/vscode/firmware.bin 0x%x\", &_sfixed" },
+                { "text": "set gnutarget auto" },
+                { "text": "monitor reset" },
+                { "text": "monitor halt" }
+            ]
+        },
+        {
+            // Debugs the board's last "Build, Flash & Debug" build, which links the image this uses
+            "name": "Debug Only",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/${input:board}-debug/vscode/firmware.elf",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "arm-none-eabi-gdb",
+            "miDebuggerServerAddress": "${input:gdbServer}",
+            "launchCompleteCommand": "None",
+            "setupCommands": [
+                {
+                    "text": "-enable-pretty-printing",
+                    "ignoreFailures": true
+                }
+            ],
+            "postRemoteConnectCommands": [
+                { "text": "monitor reset" },
+                { "text": "monitor halt" }
+            ]
+        }
+    ],
+    "inputs": [
+        {
+            // The boards are the RepRapFirmware and Duet3Expansion presets in CMakePresets.json; the pick is remembered for the build task
+            "id": "board",
+            "type": "command",
+            "command": "extension.commandvariable.pickStringRemember",
+            "args": {
+                "description": "Board to debug",
+                "key": "board",
+                "addLabelToTop": "${remember:board}",
+                "fileName": "${workspaceFolder}/CMakePresets.json",
+                "fileFormat": "json",
+                "jsonOption": {
+                    "label": "content.configurePresets.filter(p => !p.hidden && !p.name.endsWith('-debug') && ['RepRapFirmware', 'Duet3Expansion'].includes(p.inherits[0]))[__itemIdx__].name",
+                    "description": "content.configurePresets.filter(p => !p.hidden && !p.name.endsWith('-debug') && ['RepRapFirmware', 'Duet3Expansion'].includes(p.inherits[0]))[__itemIdx__].displayName",
+                    "value": "content.configurePresets.filter(p => !p.hidden && !p.name.endsWith('-debug') && ['RepRapFirmware', 'Duet3Expansion'].includes(p.inherits[0]))[__itemIdx__].name"
+                }
+            }
+        },
+        {
+            "id": "gdbServer",
+            "type": "promptString",
+            "description": "GDB server host:port (use host.docker.internal for a server running on the host outside the devcontainer)",
+            "default": "host.docker.internal:2331"
+        }
+    ]
+}

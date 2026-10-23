@@ -24,7 +24,8 @@
 				"ms-vscode.cmake-tools",
 				"ms-python.python",
 				"ms-python.autopep8",
-				"ms-python.pylint"
+				"ms-python.pylint",
+				"rioj7.command-variable"
 			]
 		}
 	},

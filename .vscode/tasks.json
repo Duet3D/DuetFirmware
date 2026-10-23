@@ -1,0 +1,27 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            // Run by "Build, Flash & Debug" for the board picked there. The launch configurations need the image's
+            // path before it is built, but its name depends on the board (e.g. Duet3Mini5plus builds
+            // Duet3Firmware_Mini5plus), so it is also linked to a fixed name in the build tree's vscode directory
+            "label": "Build Debug Firmware",
+            "type": "shell",
+            "command": "cmake --preset ${input:board}-debug && cmake --build --preset ${input:board}-debug && mkdir -p build/${input:board}-debug/vscode && cd build/${input:board}-debug/vscode && for ext in elf bin; do ln -sf ../Duet3Firmware_*.$ext firmware.$ext; done",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:board}-debug"]
+            },
+            "hide": true
+        }
+    ],
+    "inputs": [
+        {
+            "id": "board",
+            "type": "command",
+            "command": "extension.commandvariable.remember",
+            "args": { "key": "board" }
+        }
+    ]
+}
