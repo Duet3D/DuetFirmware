@@ -23,34 +23,17 @@ Projects can be named in full or as rrf, d3e, bootloader or iap. --exclude takes
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import shutil
 import struct
-import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-ROOT = Path(__file__).resolve().parent
-BUILD = ROOT / 'build'
-ALIASES = {
-    'rrf': 'RepRapFirmware',
-    'd3e': 'Duet3Expansion',
-    'bootloader': 'Duet3Bootloader',
-    'iap': 'DuetIAP',
-}
-
-
-@dataclass(frozen=True)
-class Board:
-    """A board's Release preset."""
-    preset: str
-    project: str
-    display: str
+from scripts.firmware import BUILD, ROOT, Board, add_board_arguments, load_boards, project_name, read_elf, run, select
 
 
 @dataclass(frozen=True)
@@ -71,70 +54,6 @@ class Options:
     markdown: str | None
 
 
-def load_boards() -> list[Board]:
-    """The boards' Release presets, in CMakePresets.json order."""
-    document = cast(dict[str, object], json.loads((ROOT / 'CMakePresets.json').read_text()))
-    presets = cast(list[dict[str, object]], document['configurePresets'])
-
-    def cache_variables(preset: dict[str, object]) -> dict[str, str]:
-        return cast(dict[str, str], preset.get('cacheVariables', {}))
-
-    projects = {str(p['name']) for p in presets if 'DUET_PROJECT' in cache_variables(p)}
-    boards: list[Board] = []
-    for p in presets:
-        if p.get('hidden'):
-            continue
-        inherits = cast(list[str], p.get('inherits', []))
-        project = next((i for i in inherits if i in projects), None)
-        if project:
-            name = str(p['name'])
-            boards.append(Board(name, project, str(p.get('displayName', name))))
-    return boards
-
-
-def project_name(name: str) -> str:
-    return ALIASES.get(name.lower(), name)
-
-
-def project_boards(project: str, boards: list[Board]) -> list[Board]:
-    matches = [b for b in boards if b.project == project]
-    if not matches:
-        known = ', '.join(sorted({b.project for b in boards}))
-        sys.exit(f'Unknown project "{project}"; projects: {known}')
-    return matches
-
-
-def board(name: str, boards: list[Board]) -> Board:
-    found = next((b for b in boards if b.preset == name.removesuffix('-debug')), None)
-    if found is None:
-        sys.exit(f'Unknown board "{name}"; run "{Path(sys.argv[0]).name} list" to see them')
-    return found
-
-
-def select(options: Options, boards: list[Board]) -> list[Board]:
-    """The boards the options ask for, less the excluded ones, in CMakePresets.json order, each once."""
-    selected: list[Board] = []
-    if options.all:
-        selected = boards
-    else:
-        for project in map(project_name, options.projects):
-            selected += project_boards(project, boards)
-        selected += [board(name, boards) for name in options.boards]
-        if not selected:
-            sys.exit('Name some boards, or use --project or --all')
-    projects = {b.project for b in boards}
-    excluded: set[Board] = set()
-    for name in options.exclude:
-        if project_name(name) in projects:
-            excluded.update(project_boards(project_name(name), boards))
-        else:
-            excluded.add(board(name, boards))
-    selected = [b for b in dict.fromkeys(selected) if b not in excluded]
-    if not selected:
-        sys.exit('Every board asked for is excluded')
-    return selected
-
-
 @dataclass(frozen=True)
 class Region:
     """A MEMORY region of a linker script, and how much of it an image uses."""
@@ -153,22 +72,6 @@ class Result:
     regions: tuple[Region, ...] = ()
 
 
-def load_segments(elf: Path) -> list[tuple[int, int, int, int]]:
-    """The (virtual address, physical address, file size, memory size) of each loadable segment of a
-    32-bit little-endian ELF."""
-    data = elf.read_bytes()
-    if data[:6] != b'\x7fELF\x01\x01':
-        raise ValueError(f'{elf} is not a 32-bit little-endian ELF')
-    phoff, = struct.unpack_from('<I', data, 0x1c)
-    phentsize, phnum = struct.unpack_from('<HH', data, 0x2a)
-    segments: list[tuple[int, int, int, int]] = []
-    for i in range(phnum):
-        kind, _, vaddr, paddr, filesz, memsz = struct.unpack_from('<6I', data, phoff + i * phentsize)
-        if kind == 1:  # PT_LOAD
-            segments.append((vaddr, paddr, filesz, memsz))
-    return segments
-
-
 def memory_usage(elf: Path, map_file: Path, image: Path | None) -> tuple[Region, ...]:
     """The memory regions of the map file, with what the ELF puts in them. A segment uses its memory
     size where it runs and, if it is loaded from elsewhere (initialised data), its file size where it
@@ -184,7 +87,7 @@ def memory_usage(elf: Path, map_file: Path, image: Path | None) -> tuple[Region,
                      if origin <= address < origin + length), None)
 
     used = [0] * len(regions)
-    segments = load_segments(elf)
+    segments = read_elf(elf).segments
     for vaddr, paddr, filesz, memsz in segments:
         if (run_at := region_of(vaddr)) is not None:
             used[run_at] += memsz
@@ -280,11 +183,6 @@ def print_summary(results: list[Result], markdown: str | None) -> None:
         print(f'\nWrote the memory usage to {markdown}')
 
 
-def run(command: Sequence[str]) -> bool:
-    print('+', ' '.join(command), flush=True)
-    return subprocess.run(command, cwd=ROOT).returncode == 0
-
-
 def cmd_list(options: Options, boards: list[Board]) -> int:
     wanted = {project_name(p) for p in options.projects}
     project = None
@@ -300,7 +198,8 @@ def cmd_list(options: Options, boards: list[Board]) -> int:
 
 
 def cmd_build(options: Options, boards: list[Board]) -> int:
-    presets = [b.preset + ('-debug' if options.debug else '') for b in select(options, boards)]
+    selected = select(boards, options.boards, options.projects, options.all, options.exclude)
+    presets = [b.variant(options.debug) for b in selected]
     results: list[Result] = []
     for preset in presets:
         if not options.keep_going and any(r.status == 'failed' for r in results):
@@ -329,10 +228,10 @@ def cmd_build(options: Options, boards: list[Board]) -> int:
 
 def cmd_size(options: Options, boards: list[Board]) -> int:
     named = options.all or options.boards or options.projects
-    selected = select(options if named else replace(options, all=True), boards)
+    selected = select(boards, options.boards, options.projects, options.all or not named, options.exclude)
     results: list[Result] = []
     for board in selected:
-        preset = board.preset + ('-debug' if options.debug else '')
+        preset = board.variant(options.debug)
         if any((BUILD / preset).glob('*.elf')):
             results.append(built(preset, 'ok'))
         elif named:
@@ -345,8 +244,8 @@ def cmd_size(options: Options, boards: list[Board]) -> int:
 
 def cmd_clean(options: Options, boards: list[Board]) -> int:
     ok = True
-    for board in select(options, boards):
-        for preset in (board.preset, board.preset + '-debug'):
+    for board in select(boards, options.boards, options.projects, options.all, options.exclude):
+        for preset in (board.variant(False), board.variant(True)):
             tree = BUILD / preset
             if not tree.is_dir():
                 continue
@@ -362,14 +261,6 @@ def parse_options(argv: Sequence[str]) -> Options:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
 
-    def targets(p: argparse.ArgumentParser) -> None:
-        p.add_argument('boards', nargs='*', help='board presets, e.g. EXP3HC or bootloader-SAMC21')
-        p.add_argument('-p', '--project', dest='projects', action='append', default=[],
-                       help='every board of a project (repeatable)')
-        p.add_argument('-a', '--all', action='store_true', help='every board of every project')
-        p.add_argument('-x', '--exclude', action='append', default=[], metavar='BOARD_OR_PROJECT',
-                       help='leave out a board or a whole project (repeatable)')
-
     def markdown(p: argparse.ArgumentParser) -> None:
         p.add_argument('--markdown', metavar='FILE',
                        help='write the memory usage as a Markdown table, appended to FILE '
@@ -381,7 +272,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser('build', help='configure and build boards')
-    targets(p)
+    add_board_arguments(p)
     p.add_argument('-d', '--debug', action='store_true', help='build the Debug variants')
     p.add_argument('-j', '--jobs', type=int, help='parallel jobs for each build (default: all cores)')
     p.add_argument('-v', '--verbose', action='store_true', help='show the compiler command lines')
@@ -392,13 +283,13 @@ def parse_options(argv: Sequence[str]) -> Options:
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser('size', help='the memory built boards use (every built board if none are named)')
-    targets(p)
+    add_board_arguments(p)
     p.add_argument('-d', '--debug', action='store_true', help='the Debug variants')
     markdown(p)
     p.set_defaults(func=cmd_size)
 
     p = sub.add_parser('clean', help="clean boards' build trees (Release and Debug)")
-    targets(p)
+    add_board_arguments(p)
     p.add_argument('--purge', action='store_true', help='delete the build trees instead of cleaning them')
     p.set_defaults(func=cmd_clean)
 

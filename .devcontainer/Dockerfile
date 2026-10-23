@@ -18,9 +18,11 @@ RUN apt-get update \
         ccache \
         clang-tidy \
         python3 \
+        pipx \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/python3 /usr/local/bin/python \
-    && ln -s /usr/bin/python3 /usr/local/bin/py
+    && ln -s /usr/bin/python3 /usr/local/bin/py \
+    && PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install 'pyright[nodejs]'
 
 RUN echo "Installing ARM GNU Toolchain version ${ARM_GNU_TOOLCHAIN_VERSION}..." \
     && chmod +x /tmp/install-arm-gcc.sh \

@@ -1,5 +1,6 @@
 # Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
-# devcontainer image, one job per target so each board reports its own pass/fail.
+# devcontainer image, one job per target so each board reports its own pass/fail, and type checks
+# the Python build scripts with pyright.
 
 name: Build
 
@@ -98,3 +99,21 @@ jobs:
 
       - name: Build ${{ matrix.target }}
         run: make -j"$(nproc)" "${{ matrix.target }}"
+
+  # Uses the devcontainer image so the pyright and Python versions match local development
+  pyright:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Run pyright
+        run: pyright
