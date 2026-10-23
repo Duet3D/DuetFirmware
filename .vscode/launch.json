@@ -50,6 +50,17 @@
                 { "text": "monitor reset" },
                 { "text": "monitor halt" }
             ]
+        },
+        {
+            "name": "Debug deploy.py",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/scripts/deploy.py",
+            // A string rather than a list, so the arguments are split as a shell would
+            "args": "${input:deployArgs}",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
         }
     ],
     "inputs": [
@@ -76,6 +87,16 @@
             "type": "promptString",
             "description": "GDB server host:port (use host.docker.internal for a server running on the host outside the devcontainer)",
             "default": "host.docker.internal:2331"
+        },
+        {
+            "id": "deployArgs",
+            "type": "command",
+            "command": "extension.commandvariable.promptStringRemember",
+            "args": {
+                "key": "deployArgs",
+                "description": "deploy.py arguments (see scripts/deploy.py --help)",
+                "default": "duet3.local --upload-only"
+            }
         }
     ]
 }

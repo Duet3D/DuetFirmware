@@ -5,17 +5,17 @@
 Every board is a CMake preset (see CMakePresets.json) with its own build tree under build/. This
 script runs those presets for one or more boards, a whole project, or everything.
 
-    ./build.py list                         list the boards, by project
-    ./build.py build EXP3HC TOOL1LC         build those boards
-    ./build.py build --project bootloader   build every board of a project
-    ./build.py build --all --debug          build every board, Debug
-    ./build.py build --all -x iap -x EXP1XD build every board but those
-    ./build.py build --clean EXP3HC         clean then build a board
-    ./build.py size                         the memory every built board uses
-    ./build.py size -p d3e --markdown summary.md
-                                            append it as a Markdown table, e.g. for a CI job summary
-    ./build.py clean EXP3HC                 clean a board's build tree
-    ./build.py clean --all --purge          delete every build tree
+    scripts/build.py list                         list the boards, by project
+    scripts/build.py build EXP3HC TOOL1LC         build those boards
+    scripts/build.py build --project bootloader   build every board of a project
+    scripts/build.py build --all --debug          build every board, Debug
+    scripts/build.py build --all -x iap -x EXP1XD build every board but those
+    scripts/build.py build --clean EXP3HC         clean then build a board
+    scripts/build.py size                         the memory every built board uses
+    scripts/build.py size -p d3e --markdown summary.md
+                                                  append it as a Markdown table, e.g. for a CI job summary
+    scripts/build.py clean EXP3HC                 clean a board's build tree
+    scripts/build.py clean --all --purge          delete every build tree
 
 Projects can be named in full or as rrf, d3e, bootloader or iap. --exclude takes boards or projects.
 """
@@ -33,7 +33,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from scripts.firmware import BUILD, ROOT, Board, add_board_arguments, load_boards, project_name, read_elf, run, select
+from common.firmware import (BUILD, ROOT, Board, add_board_arguments, build, load_boards, project_name, read_elf, run,
+                              select)
 
 
 @dataclass(frozen=True)
@@ -205,16 +206,8 @@ def cmd_build(options: Options, boards: list[Board]) -> int:
         if not options.keep_going and any(r.status == 'failed' for r in results):
             results.append(Result(preset, 'skipped'))
             continue
-        configure = ['cmake', '--preset', preset] + (['--fresh'] if options.fresh else [])
-        build = ['cmake', '--build', '--preset', preset]
-        if options.clean:
-            build.append('--clean-first')
-        if options.jobs:
-            build += ['--parallel', str(options.jobs)]
-        if options.verbose:
-            build.append('--verbose')
         start = time.monotonic()
-        ok = run(configure) and run(build)
+        ok = build(preset, options.clean, options.fresh, options.jobs, options.verbose)
         results.append(built(preset, 'ok' if ok else 'failed', time.monotonic() - start))
     print_summary(results, options.markdown)
     print()

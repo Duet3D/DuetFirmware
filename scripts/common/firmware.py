@@ -1,5 +1,5 @@
 # pyright: strict
-"""What build.py and the scripts share: the boards (CMake presets), choosing them from the command
+"""What the scripts share: the boards (CMake presets), choosing them from the command
 line, running commands and reading the ELF files the builds produce."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple, cast
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 BUILD = ROOT / 'build'
 ALIASES = {
     'rrf': 'RepRapFirmware',
@@ -76,7 +76,7 @@ def project_boards(project: str, boards: list[Board]) -> list[Board]:
 def board(name: str, boards: list[Board]) -> Board:
     found = next((b for b in boards if b.preset == name.removesuffix('-debug')), None)
     if found is None:
-        sys.exit(f'Unknown board "{name}"; run "./build.py list" to see them')
+        sys.exit(f'Unknown board "{name}"; run "scripts/build.py list" to see them')
     return found
 
 
@@ -118,6 +118,20 @@ def select(boards: list[Board], names: list[str], projects: list[str], all: bool
 def run(command: Sequence[str], env: dict[str, str] | None = None) -> bool:
     print('+', ' '.join(command), flush=True)
     return subprocess.run(command, cwd=ROOT, env=env).returncode == 0
+
+
+def build(preset: str, clean: bool = False, fresh: bool = False, jobs: int | None = None,
+          verbose: bool = False) -> bool:
+    """Configure and build a preset, after cleaning its build tree if clean is set."""
+    configure = ['cmake', '--preset', preset] + (['--fresh'] if fresh else [])
+    command = ['cmake', '--build', '--preset', preset]
+    if clean:
+        command.append('--clean-first')
+    if jobs:
+        command += ['--parallel', str(jobs)]
+    if verbose:
+        command.append('--verbose')
+    return run(configure) and run(command)
 
 
 # ELF files

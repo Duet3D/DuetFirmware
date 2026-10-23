@@ -14,6 +14,23 @@
                 "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:board}-debug"]
             },
             "hide": true
+        },
+        {
+            // Upload the built firmware to a main board and update it and the boards connected to it (see scripts/deploy.py)
+            "label": "Deploy Release Firmware",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/deploy.py", "${input:duetHost}", "--password", "${input:duetPassword}"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Deploy Debug Firmware",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/deploy.py", "${input:duetHost}", "--password", "${input:duetPassword}", "--debug"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ],
     "inputs": [
@@ -22,6 +39,23 @@
             "type": "command",
             "command": "extension.commandvariable.remember",
             "args": { "key": "board" }
+        },
+        {
+            "id": "duetHost",
+            "type": "command",
+            "command": "extension.commandvariable.promptStringRemember",
+            "args": {
+                "key": "duetHost",
+                "description": "Main board host name or IP address",
+                "default": "duet3.local"
+            }
+        },
+        {
+            "id": "duetPassword",
+            "type": "promptString",
+            "description": "Main board password (reprap if none is set)",
+            "password": true,
+            "default": "reprap"
         }
     ]
 }
