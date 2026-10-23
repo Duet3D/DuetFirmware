@@ -1,6 +1,7 @@
 # Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
-# devcontainer image, one job per target so each board reports its own pass/fail, and type checks
-# the Python build scripts with pyright.
+# devcontainer image with both make and CMake, one job per target so each board reports its own
+# pass/fail, checks the two builds' images are identical, and type checks the Python build scripts
+# with pyright.
 
 name: Build
 
@@ -97,8 +98,20 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build ${{ matrix.target }}
+      # Boards that embed the build date and time only match when both builds share it
+      - name: Set SOURCE_DATE_EPOCH
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Build ${{ matrix.target }} with make
         run: make -j"$(nproc)" "${{ matrix.target }}"
+
+      - name: Build ${{ matrix.target }} with CMake
+        run: |
+          cmake --preset "${{ matrix.target }}"
+          cmake --build --preset "${{ matrix.target }}" --parallel "$(nproc)"
+
+      - name: Compare make and CMake images
+        run: python3 scripts/compare_builds.py "${{ matrix.target }}"
 
   # Uses the devcontainer image so the pyright and Python versions match local development
   pyright:
