@@ -8,7 +8,8 @@
 # scripts/sbom.py fails, naming the files, when new code is not covered here.
 #
 # [suppliers.<id>]      who makes a component: name and url
-# [licenses.<id>]       a LicenseRef-* licence that ScanCode does not know: name and url of its text
+# [licenses.<id>]       a licence neither SPDX nor ScanCode knows: name and url of its text; the id is
+#                       LicenseRef-duet3d-*, as TR-03183-2 names one by who inventoried it
 # [files]               "<file or directory/>" = the SPDX licence of files whose licence ScanCode gets
 #                       wrong, in place of what it found, with a comment saying why
 # [scancode]            "<SPDX id>" = the licence that a licence ScanCode finds is wherever it finds it
@@ -123,11 +124,11 @@ url = "https://www.bosch-sensortec.com"
 name = "Georges Menie"
 url = "http://www.menie.org"
 
-[licenses.LicenseRef-STMicroelectronics-AS-IS]
+[licenses.LicenseRef-duet3d-STMicroelectronics-AS-IS]
 name = "STMicroelectronics STM32CubeMX generated code, provided AS-IS"
 url = "https://github.com/Duet3D/CoreN2G/tree/master/src/STMCubeMX/Core"
 
-[licenses.LicenseRef-Newlib]
+[licenses.LicenseRef-duet3d-Newlib]
 name = "newlib licences (COPYING.NEWLIB: a collection of BSD-style licences)"
 url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 
@@ -147,7 +148,7 @@ url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 "lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Device/ST/STM32H5xx/LICENSE.txt" = "Apache-2.0"
 # "licensed under terms in the LICENSE file ... If no LICENSE file comes with this software, it is
 # provided AS-IS", and none does
-"lib/CoreN2G/src/STMCubeMX/Core/" = "LicenseRef-STMicroelectronics-AS-IS"
+"lib/CoreN2G/src/STMCubeMX/Core/" = "LicenseRef-duet3d-STMicroelectronics-AS-IS"
 "lib/CoreN2G/src/Interrupts.h" = "LGPL-3.0-only"  # "GNU Lesser General Public License version 3"; ScanCode reads LGPL-2.1+
 "src/DuetIAP/src/iap.h" = "GPL-2.0-only"  # "licensed under the terms of the GPL v2"
 "src/Duet3Expansion/src/CommandProcessing/ScanningSensorHandler.cpp" = "GPL-3.0-only"  # "GNU GPLv3"
@@ -572,7 +573,7 @@ description = "printf formatting"
 [components.newlib]
 name = "newlib"
 supplier = "newlib"
-license = "LicenseRef-Newlib"
+license = "LicenseRef-duet3d-Newlib"
 paths = ["@toolchain/arm-none-eabi/include/"]
 archives = ["libc.a", "libc_nano.a", "libg.a", "libg_nano.a", "libm.a", "libnosys.a", "crt0.o"]
 version_file = "@toolchain/arm-none-eabi/include/_newlib_version.h"

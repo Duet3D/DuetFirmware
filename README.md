@@ -78,16 +78,16 @@ The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run 
 
 ## SBOM
 
-For the Cyber Resilience Act, every firmware image has a Software Bill of Materials (SBOM). It is in CycloneDX 1.6 JSON, with the fields that BSI TR-03183-2 requires. After building a board with CMake, to write its SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json` run:
+For the Cyber Resilience Act, every firmware image has a Software Bill of Materials (SBOM). It is in CycloneDX 1.7 JSON, with the fields that BSI TR-03183-2 (version 2.1) requires. After building a board with CMake, to write its SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json` run:
 
 ```sh
 scripts/build.py sbom EXP3HC     # one board
 scripts/build.py sbom            # every built board
 ```
 
-The command checks each SBOM before it counts as written. It must have every field that TR-03183-2 requires, and it must validate against the CycloneDX 1.6 schema with `cyclonedx` (cyclonedx-cli, which the devcontainer has). If either check fails, the SBOM is kept as `<image>.cdx.invalid.json` for you to inspect. A component with no known licence only gets a warning, since the SBOM can only report that gap. Outside the devcontainer, `--no-validate` skips the schema check, but the TR-03183-2 checks still run.
+The command checks each SBOM before it counts as written. It must have every field that TR-03183-2 requires, and it must validate against the CycloneDX 1.7 schema with `cyclonedx` (cyclonedx-cli, which the devcontainer has). If either check fails, the SBOM is kept as `<image>.cdx.invalid.json` for you to inspect. A component with no known licence only gets a warning, since the SBOM can only report that gap. Outside the devcontainer, `--no-validate` skips the schema check, but the TR-03183-2 checks still run.
 
-The SBOM lists what is linked into the image, not everything the board could use. That covers the Duet3D libraries, the third-party libraries (including those vendored inside other repositories), and the toolchain's newlib, libgcc and libstdc++. Each component has its version, licence, copyright holders, supplier, commit and, where they exist, CPE and purl identifiers for vulnerability matching.
+The SBOM lists what is linked into the image, not everything the board could use. That covers the Duet3D libraries, the third-party libraries (including those vendored inside other repositories), and the toolchain's newlib, libgcc and libstdc++. Each component has its version, licences, copyright holders, supplier, source code link and, where they exist, CPE and purl identifiers for vulnerability matching. Its licences are TR-03183-2's distribution licences (the licences of its files, as CycloneDX's concluded licence) and original licences (that of its LICENSE file, as the declared licence). CycloneDX 1.6 can only hold one of these, so the SBOM is 1.7.
 
 [sbom/components.toml](sbom/components.toml) says which component each source file belongs to, who supplies it, and where to find its version. The command fails, naming the files, if linked code comes from a repository or toolchain library that no component covers. **If you vendor a new library inside an existing repository, add it to `components.toml` too**. Otherwise the SBOM attributes it to that repository.
 

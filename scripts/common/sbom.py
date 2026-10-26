@@ -1,6 +1,6 @@
 # pyright: strict
-"""The Software Bill of Materials (SBOM) of a board's build, in CycloneDX 1.6 JSON with the fields
-BSI TR-03183-2 requires for the Cyber Resilience Act.
+"""The Software Bill of Materials (SBOM) of a board's build, in CycloneDX 1.7 JSON with the fields
+BSI TR-03183-2 (version 2.1) requires for the Cyber Resilience Act.
 
 The SBOM lists what is in the image, not what the board could use: the objects the linker map shows
 were linked, the sources and headers they were compiled from (from the Ninja dependency log), and the
@@ -27,6 +27,9 @@ from typing import cast
 
 from common.firmware import BUILD, ROOT
 
+# Not 1.6, which TR-03183-2 also allows: its components can have only one licence expression, and
+# TR-03183-2 wants two, the distribution licences and the original ones
+CYCLONEDX = '1.7'
 MANIFEST = ROOT / 'sbom' / 'components.toml'
 LICENCES = ROOT / 'sbom' / 'licences.json'
 SOURCE_SUFFIXES = {'.c', '.cc', '.cpp', '.cxx', '.s', '.S', '.asm'}
@@ -99,6 +102,9 @@ def load_manifest(path: Path = MANIFEST) -> Manifest:
     tables = cast(dict[str, dict[str, dict[str, object]]], document)
     suppliers = {k: Organisation(str(v['name']), str(v['url'])) for k, v in tables['suppliers'].items()}
     licenses = {k: Organisation(str(v['name']), str(v['url'])) for k, v in tables.get('licenses', {}).items()}
+    # TR-03183-2 names a licence neither SPDX nor ScanCode has LicenseRef-<who inventoried it>-...
+    if wrong := [k for k in licenses if not k.startswith(f'LicenseRef-{CREATOR}-')]:
+        raise SbomError(f'{path.name}: [licenses] ids must start with LicenseRef-{CREATOR}-: {", ".join(wrong)}')
     file_licenses = {k: str(v) for k, v in document.get('files', {}).items()}
     for key, expression in file_licenses.items():
         if not key.startswith(TOOLCHAIN_PREFIX) and not (ROOT / key).exists():
@@ -612,26 +618,40 @@ def sha512(path: Path) -> str:
 
 
 
-def licenses(expression: str) -> list[dict[str, object]]:
-    if expression == 'NOASSERTION':
-        return []
-    if re.fullmatch(r'[\w.+-]+', expression) and not expression.startswith('LicenseRef-'):
-        return [{'license': {'id': expression, 'acknowledgement': 'concluded'}}]
-    return [{'expression': expression, 'acknowledgement': 'concluded'}]
+def licenses(concluded: str, declared: str | None) -> list[dict[str, object]]:
+    """A component's licences as TR-03183-2 maps them to CycloneDX: its distribution licences, under
+    which it can be used, are the concluded licence, and its original licences, which its creator
+    assigned, the declared one. A licence that is not known is left out. Both as expressions needs
+    CycloneDX 1.7: 1.6 allows only one."""
+    def entry(expression: str, acknowledgement: str) -> dict[str, object]:
+        if re.fullmatch(r'[\w.+-]+', expression) and not expression.startswith('LicenseRef-'):
+            return {'license': {'id': expression, 'acknowledgement': acknowledgement}}
+        return {'expression': expression, 'acknowledgement': acknowledgement}
+    return [entry(e, a) for e, a in ((concluded, 'concluded'), (declared, 'declared')) if e and e != 'NOASSERTION']
 
 
 def properties(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
     return [{'name': name, 'value': value} for name, value in pairs]
 
 
-def bsi_properties(executable: bool, filename: str) -> list[tuple[str, str]]:
+def bsi_properties(executable: bool, filename: str | None) -> list[tuple[str, str]]:
     """The properties TR-03183-2 requires of every component. The components are compiled into the
-    image, so none is an archive or keeps its own structure, and the file each is delivered in is the
-    image."""
-    return [('bsi:component:executable', 'executable' if executable else 'non-executable'),
-            ('bsi:component:archive', 'no archive'),
-            ('bsi:component:structured', 'unstructured'),
-            ('bsi:component:filename', filename)]
+    image, so none is an archive or keeps its own structure. Only the image has a filename: a
+    component compiled into it has none, which TR-03183-2 (section 3.2.1) says to leave out."""
+    return ([('bsi:component:executable', 'executable' if executable else 'non-executable'),
+             ('bsi:component:archive', 'no archive'),
+             ('bsi:component:structured', 'unstructured')]
+            + ([('bsi:component:filename', filename)] if filename else []))
+
+
+def source_reference(url: str | None, commit: str, path: str = '') -> list[dict[str, str]]:
+    """TR-03183-2's source code URI: the code of the commit used, in a GitHub repository, or else the
+    repository itself."""
+    if url is None:
+        return []
+    if re.fullmatch(r'https://github\.com/[^/]+/[^/]+', url):
+        url = f'{url}/tree/{commit}' + (f'/{path}' if path else '')
+    return [{'type': 'source-distribution', 'url': url, 'comment': f'commit {commit}'}]
 
 
 def licence_references(expression: str, licences: Licences, manifest: Manifest) -> list[dict[str, str]]:
@@ -661,7 +681,8 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
     }
     if c.description:
         entry['description'] = c.description
-    if found := licenses(licence.concluded):
+    # Without a licence file, the licences its creator assigned are those in its files' headers
+    if found := licenses(licence.concluded, licence.declared or licence.concluded):
         entry['licenses'] = found
     # Not for the creator's own code, whose files have no copyright notices: its holders would be only
     # those of the third-party portions some of its files have
@@ -677,8 +698,16 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
         entry['purl'] = purl
     references: list[dict[str, str]] = []
     if repo and repo.url:
-        references.append({'type': 'vcs', 'url': repo.url, 'comment': f'commit {repo.commit}'})
-    references += licence_references(licence.concluded, licences, manifest)
+        references.append({'type': 'vcs', 'url': repo.url})
+        references += source_reference(repo.url, repo.commit)
+    elif (owner := vendored_in(c, manifest)) and owner.repository:
+        # The directory of the owner's repository that has all its files
+        root = f'{owner.repository}/'
+        directories = [p.removeprefix(root).rstrip('/') if p.endswith('/') else os.path.dirname(p.removeprefix(root))
+                       for p in c.paths if p.startswith(root)]
+        owner_repo = repository(owner.repository)
+        references += source_reference(owner_repo.url, owner_repo.commit, os.path.commonpath(directories or ['']))
+    references += licence_references(f'{licence.concluded} {licence.declared or ""}', licences, manifest)
     if references:
         entry['externalReferences'] = references
     if c.upstream or c.notes:
@@ -689,8 +718,9 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
         if c.notes:
             pedigree['notes'] = c.notes
         entry['pedigree'] = pedigree
-    pairs = bsi_properties(executable, build.images[0].name)
-    pairs.append(('duet3d:sbom:hash', 'none: compiled into the firmware image, whose hash is on the firmware component'))
+    pairs = bsi_properties(executable, None)
+    pairs.append(('duet3d:sbom:hash', 'none: compiled into the firmware image, so it has no file or hash of its own; '
+                                      "the image's are on the firmware component"))
     if repo:
         pairs.append(('duet3d:sbom:commit', repo.commit))
     if c.version is None and c.version_file is None and c.repository is None and (owner := vendored_in(c, manifest)):
@@ -738,7 +768,8 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
         'name': image.stem,
         'version': read_version(project, build, manifest),
         'description': f'{build.project} firmware built from preset {build.preset}',
-        'licenses': licenses(licensings[project.id].declared or 'NOASSERTION'),
+        # Duet3D distributes the image under the project's licence, which it assigned
+        'licenses': licenses(licensings[project.id].declared or 'NOASSERTION', licensings[project.id].declared),
         'hashes': [{'alg': 'SHA-512', 'content': sha512(image)},
                    {'alg': 'SHA-256', 'content': hashlib.sha256(image.read_bytes()).hexdigest()}],
         'properties': properties(
@@ -748,15 +779,16 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
             + [('duet3d:sbom:other-image', f'{p.name} sha512:{sha512(p)}') for p in build.images[1:]]),
     }
     if workspace.url:
-        firmware['externalReferences'] = [{'type': 'vcs', 'url': workspace.url, 'comment': f'commit {workspace.commit}'}]
+        firmware['externalReferences'] = ([{'type': 'vcs', 'url': workspace.url}]
+                                          + source_reference(workspace.url, workspace.commit))
 
     epoch = os.environ.get('SOURCE_DATE_EPOCH')
     timestamp = (datetime.datetime.fromtimestamp(int(epoch), datetime.UTC) if epoch
                  else datetime.datetime.now(datetime.UTC)).strftime('%Y-%m-%dT%H:%M:%SZ')
     bom: dict[str, object] = {
-        '$schema': 'http://cyclonedx.org/schema/bom-1.6.schema.json',
+        '$schema': f'http://cyclonedx.org/schema/bom-{CYCLONEDX}.schema.json',
         'bomFormat': 'CycloneDX',
-        'specVersion': '1.6',
+        'specVersion': CYCLONEDX,
         'version': 1,
         'metadata': {
             'timestamp': timestamp,
@@ -797,9 +829,10 @@ BSI_VALUES = {'bsi:component:executable': {'executable', 'non-executable'},
 
 
 def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
-    """Errors and warnings for the fields BSI TR-03183-2 (version 2) requires, which the CycloneDX
+    """Errors and warnings for the fields BSI TR-03183-2 (version 2.1) requires, which the CycloneDX
     schema leaves optional. A missing licence is a warning: it is a gap in what is known about the
-    code, which the SBOM can only report, not one in the SBOM."""
+    code, which the SBOM can only report, not one in the SBOM. A component compiled into the image
+    has no filename or hash of its own, so needs neither, but must say so (duet3d:sbom:hash)."""
     errors: list[str] = []
     warnings: list[str] = []
     metadata = cast(dict[str, object], bom.get('metadata', {}))
@@ -822,13 +855,14 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
         if not has_contact(c.get('manufacturer')):
             missing.append('creator with a URL or email address (manufacturer)')
         props = {cast(str, p['name']): cast(str, p['value']) for p in cast(list[dict[str, object]], c.get('properties', []))}
-        if not props.get('bsi:component:filename'):
+        compiled_in = c is not firmware and 'duet3d:sbom:hash' in props
+        if not props.get('bsi:component:filename') and not compiled_in:
             missing.append('bsi:component:filename')
         for name, allowed in BSI_VALUES.items():
             if props.get(name) not in allowed:
                 missing.append(f'{name} ({" or ".join(sorted(allowed))})')
         hashes = cast(list[dict[str, object]], c.get('hashes', []))
-        if not any(h.get('alg') == 'SHA-512' for h in hashes) and (c is firmware or 'duet3d:sbom:hash' not in props):
+        if not any(h.get('alg') == 'SHA-512' for h in hashes) and not compiled_in:
             missing.append('SHA-512 hash, or a duet3d:sbom:hash property saying why there is none')
         if ref not in dependencies:
             missing.append('entry in dependencies')
@@ -843,13 +877,14 @@ VALIDATOR = 'cyclonedx'
 
 
 def validate(path: Path) -> None:
-    """Checks an SBOM against the CycloneDX 1.6 schema with cyclonedx-cli, which the devcontainer has."""
+    """Checks an SBOM against the CycloneDX schema with cyclonedx-cli, which the devcontainer has."""
     if shutil.which(VALIDATOR) is None:
         raise SbomError(f'{VALIDATOR} (cyclonedx-cli) is not installed: use the devcontainer, or pass --no-validate')
     result = subprocess.run([VALIDATOR, 'validate', '--input-file', str(path), '--input-format', 'json',
-                             '--input-version', 'v1_6', '--fail-on-errors'], capture_output=True, text=True)
+                             '--input-version', f'v{CYCLONEDX.replace(".", "_")}', '--fail-on-errors'],
+                            capture_output=True, text=True)
     if result.returncode != 0:
-        raise SbomError(f'{path.name} is not valid CycloneDX 1.6:\n' + (result.stdout + result.stderr).strip())
+        raise SbomError(f'{path.name} is not valid CycloneDX {CYCLONEDX}:\n' + (result.stdout + result.stderr).strip())
 
 
 def write(preset: str, manifest: Manifest | None = None, schema: bool = True) -> tuple[Path, list[str]]:
