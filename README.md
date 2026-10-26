@@ -87,11 +87,24 @@ scripts/build.py sbom            # every built board
 
 The command checks each SBOM before it counts as written. It must have every field that TR-03183-2 requires, and it must validate against the CycloneDX 1.6 schema with `cyclonedx` (cyclonedx-cli, which the devcontainer has). If either check fails, the SBOM is kept as `<image>.cdx.invalid.json` for you to inspect. A component with no known licence only gets a warning, since the SBOM can only report that gap. Outside the devcontainer, `--no-validate` skips the schema check, but the TR-03183-2 checks still run.
 
-The SBOM lists what is linked into the image, not everything the board could use. That covers the Duet3D libraries, the third-party libraries (including those vendored inside other repositories), and the toolchain's newlib, libgcc and libstdc++. Each component has its version, licence, supplier, commit and, where they exist, CPE and purl identifiers for vulnerability matching.
+The SBOM lists what is linked into the image, not everything the board could use. That covers the Duet3D libraries, the third-party libraries (including those vendored inside other repositories), and the toolchain's newlib, libgcc and libstdc++. Each component has its version, licence, copyright holders, supplier, commit and, where they exist, CPE and purl identifiers for vulnerability matching.
 
-[sbom/components.toml](sbom/components.toml) says which component each source file belongs to, and where to find its version and licence. The command fails, naming the files, if linked code comes from a repository or toolchain library that no component covers. **If you vendor a new library inside an existing repository, add it to `components.toml` too**. Otherwise the SBOM attributes it to that repository.
+[sbom/components.toml](sbom/components.toml) says which component each source file belongs to, who supplies it, and where to find its version. The command fails, naming the files, if linked code comes from a repository or toolchain library that no component covers. **If you vendor a new library inside an existing repository, add it to `components.toml` too**. Otherwise the SBOM attributes it to that repository.
 
 Set `SOURCE_DATE_EPOCH` (CI does) for a reproducible SBOM: the same build then gives the same file.
+
+### Licences
+
+The licences and copyright holders in the SBOM aren't written by hand. [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit), which the devcontainer has, finds them in each file compiled into the images and in each component's licence file. What it found is committed in [sbom/licences.json](sbom/licences.json), one line per file, so `sbom` doesn't need ScanCode. After changing code or submodules, update that file and review its diff:
+
+```sh
+scripts/build.py licences --update   # scan every built board and write sbom/licences.json
+scripts/build.py licences EXP3HC     # check sbom/licences.json is up to date for one board (CI does this)
+```
+
+Both fail if a file's licence isn't covered by the declared licence of its component (that of the component's LICENSE or COPYING file). That usually means third-party code is inside another component and needs a component of its own. If ScanCode has got a file's licence wrong, give the right one in `[files]` in `components.toml`, with a comment saying why. Some ScanCode results are never a file's licence, such as "see the LICENSE file" or a warranty disclaimer, and in a GPL component, "GPL" with no version. These are ignored.
+
+Scanning every board takes several minutes. Results are cached in `build/licence-scan.json` by file hash, so later runs only scan files that changed.
 
 ## Debugging
 

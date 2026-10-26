@@ -16,6 +16,8 @@ script runs those presets for one or more boards, a whole project, or everything
                                                   append it as a Markdown table, e.g. for a CI job summary
     scripts/build.py sbom                         write and check the SBOM of every built board
     scripts/build.py sbom EXP3HC                  write and check a board's SBOM, build/EXP3HC/<image>.cdx.json
+    scripts/build.py licences                     check sbom/licences.json against every built board's code
+    scripts/build.py licences --update            scan every built board's code and update sbom/licences.json
     scripts/build.py clean EXP3HC                 clean a board's build tree
     scripts/build.py clean --all --purge          delete every build tree
 
@@ -35,7 +37,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from common import sbom
+from common import licences, sbom
 from common.firmware import (BUILD, ROOT, Board, add_board_arguments, build, load_boards, project_name, read_elf, run,
                               select)
 
@@ -57,6 +59,7 @@ class Options:
     purge: bool
     markdown: str | None
     validate: bool
+    update: bool
 
 
 @dataclass(frozen=True)
@@ -239,7 +242,8 @@ def cmd_size(options: Options, boards: list[Board]) -> int:
     return 0
 
 
-def cmd_sbom(options: Options, boards: list[Board]) -> int:
+def built_presets(options: Options, boards: list[Board]) -> list[str]:
+    """The presets of the boards named, or of every built board if none are."""
     named = options.all or options.boards or options.projects
     selected = select(boards, options.boards, options.projects, options.all or not named, options.exclude)
     presets = [b.variant(options.debug) for b in selected]
@@ -247,6 +251,11 @@ def cmd_sbom(options: Options, boards: list[Board]) -> int:
         presets = [p for p in presets if any((BUILD / p).glob('*.elf'))]
         if not presets:
             sys.exit('No board has been built')
+    return presets
+
+
+def cmd_sbom(options: Options, boards: list[Board]) -> int:
+    presets = built_presets(options, boards)
     if options.validate and shutil.which(sbom.VALIDATOR) is None:
         sys.exit(f'{sbom.VALIDATOR} (cyclonedx-cli) is not installed: use the devcontainer, or pass --no-validate')
     try:
@@ -267,6 +276,28 @@ def cmd_sbom(options: Options, boards: list[Board]) -> int:
     if failed:
         print('Failed: ' + ', '.join(failed))
         return 1
+    return 0
+
+
+def cmd_licences(options: Options, boards: list[Board]) -> int:
+    presets = built_presets(options, boards)
+    try:
+        result = licences.check(presets, sbom.load_manifest(), options.update)
+    except sbom.SbomError as e:
+        sys.exit(str(e))
+    lock = sbom.LICENCES.relative_to(ROOT)
+    if result.stale:
+        print(f'error: {lock} is out of date for {len(result.stale)} files; run scripts/build.py licences --update '
+              'and review its diff:\n  ' + '\n  '.join(result.stale[:20]), file=sys.stderr)
+    for problem in result.problems:
+        print(f'error: {problem}', file=sys.stderr)
+    if result.problems:
+        print(f'{len(result.problems)} components have files with licences their own does not cover: give them a '
+              f'component of their own, or correct the licence in [files] of {sbom.MANIFEST.relative_to(ROOT)}')
+    if result.stale or result.problems:
+        return 1
+    print(f'{lock} is {"updated" if options.update else "up to date"} for {len(presets)} boards, and their licences '
+          'match their components')
     return 0
 
 
@@ -325,6 +356,14 @@ def parse_options(argv: Sequence[str]) -> Options:
                         'still run)')
     p.set_defaults(func=cmd_sbom)
 
+    p = sub.add_parser('licences', help="scan built boards' code with ScanCode and check sbom/licences.json has "
+                                        "what it found and each file is under its component's licence (every built "
+                                        'board if none are named)')
+    add_board_arguments(p)
+    p.add_argument('-d', '--debug', action='store_true', help='the Debug variants')
+    p.add_argument('-u', '--update', action='store_true', help='write what ScanCode found to sbom/licences.json')
+    p.set_defaults(func=cmd_licences)
+
     p = sub.add_parser('clean', help="clean boards' build trees (Release and Debug)")
     add_board_arguments(p)
     p.add_argument('--purge', action='store_true', help='delete the build trees instead of cleaning them')
@@ -347,6 +386,7 @@ def parse_options(argv: Sequence[str]) -> Options:
         purge=bool(ns.get('purge', False)),
         markdown=cast(str | None, ns.get('markdown')),
         validate=bool(ns.get('validate', True)),
+        update=bool(ns.get('update', False)),
     )
 
 

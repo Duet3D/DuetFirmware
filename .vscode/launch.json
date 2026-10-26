@@ -52,6 +52,17 @@
             ]
         },
         {
+            "name": "Debug build.py",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/scripts/build.py",
+            // A string rather than a list, so the arguments are split as a shell would
+            "args": "${input:deployArgs}",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
             "name": "Debug deploy.py",
             "type": "debugpy",
             "request": "launch",

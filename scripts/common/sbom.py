@@ -5,7 +5,8 @@ BSI TR-03183-2 requires for the Cyber Resilience Act.
 The SBOM lists what is in the image, not what the board could use: the objects the linker map shows
 were linked, the sources and headers they were compiled from (from the Ninja dependency log), and the
 toolchain libraries they pulled in. sbom/components.toml says which component each of those files
-belongs to, and where to find its version and licence."""
+belongs to, and where to find its version. The licences and copyright holders are what ScanCode
+Toolkit found in those files, kept in sbom/licences.json by scripts/common/licences.py."""
 
 from __future__ import annotations
 
@@ -27,8 +28,10 @@ from typing import cast
 from common.firmware import BUILD, ROOT
 
 MANIFEST = ROOT / 'sbom' / 'components.toml'
+LICENCES = ROOT / 'sbom' / 'licences.json'
 SOURCE_SUFFIXES = {'.c', '.cc', '.cpp', '.cxx', '.s', '.S', '.asm'}
 TOOLCHAIN_PREFIX = '@toolchain/'
+CREATOR = 'duet3d'  # the [suppliers] id of who makes the firmware, and of a component that names no supplier
 
 
 class SbomError(Exception):
@@ -60,7 +63,7 @@ class Component:
     id: str
     name: str
     supplier: Organisation
-    license: str
+    license: str | None  # its declared licence, if no licence file of its own says it
     paths: tuple[str, ...]
     archives: tuple[str, ...]
     repository: str | None
@@ -78,17 +81,36 @@ class Component:
 @dataclass(frozen=True)
 class Manifest:
     components: dict[str, Component]
-    licenses: dict[str, Organisation]  # LicenseRef-* id: its name and the URL of its text
+    licenses: dict[str, Organisation]  # LicenseRef-* id ScanCode does not know: its name and the URL of its text
+    file_licenses: dict[str, str]  # file or directory (ending in /): its licence, in place of what ScanCode found
+    renames: dict[str, str]  # a licence ScanCode finds that is another wherever it is found here: that one
     creator: Organisation
 
 
+def undefined_refs(expression: str, licenses: dict[str, Organisation]) -> list[str]:
+    """The LicenseRef-* ids of an expression that are neither ScanCode's nor in [licenses]."""
+    return [ref for ref in re.findall(r'LicenseRef-[\w.-]+', expression)
+            if not ref.startswith('LicenseRef-scancode-') and ref not in licenses]
+
+
 def load_manifest(path: Path = MANIFEST) -> Manifest:
-    """The manifest, checked for references to suppliers and licences it does not define."""
-    document = cast(dict[str, dict[str, dict[str, object]]], tomllib.loads(path.read_text()))
-    suppliers = {k: Organisation(str(v['name']), str(v['url'])) for k, v in document['suppliers'].items()}
-    licenses = {k: Organisation(str(v['name']), str(v['url'])) for k, v in document.get('licenses', {}).items()}
+    """The manifest, checked for references to suppliers, licences and files that do not exist."""
+    document = cast(dict[str, dict[str, object]], tomllib.loads(path.read_text()))
+    tables = cast(dict[str, dict[str, dict[str, object]]], document)
+    suppliers = {k: Organisation(str(v['name']), str(v['url'])) for k, v in tables['suppliers'].items()}
+    licenses = {k: Organisation(str(v['name']), str(v['url'])) for k, v in tables.get('licenses', {}).items()}
+    file_licenses = {k: str(v) for k, v in document.get('files', {}).items()}
+    for key, expression in file_licenses.items():
+        if not key.startswith(TOOLCHAIN_PREFIX) and not (ROOT / key).exists():
+            raise SbomError(f'{path.name}: [files] has {key}, which does not exist')
+        if refs := undefined_refs(expression, licenses):
+            raise SbomError(f'{path.name}: [files] {key} uses {", ".join(refs)}, which [licenses] does not define')
+    renames = {k: str(v) for k, v in document.get('scancode', {}).items()}
+    for found, licence in renames.items():
+        if refs := undefined_refs(licence, licenses):
+            raise SbomError(f'{path.name}: [scancode] {found} uses {", ".join(refs)}, which [licenses] does not define')
     components: dict[str, Component] = {}
-    for id, entry in document['components'].items():
+    for id, entry in tables['components'].items():
         def text(key: str) -> str | None:
             value = entry.get(key)
             return None if value is None else str(value)
@@ -96,44 +118,49 @@ def load_manifest(path: Path = MANIFEST) -> Manifest:
         def strings(key: str) -> tuple[str, ...]:
             return tuple(str(v) for v in cast(list[object], entry.get(key, [])))
 
-        supplier = str(entry['supplier'])
+        supplier = text('supplier') or CREATOR
         if supplier not in suppliers:
             raise SbomError(f'{path.name}: component {id} has unknown supplier {supplier}')
-        license = str(entry['license'])
-        for ref in re.findall(r'LicenseRef-[\w.-]+', license):
-            if ref not in licenses:
-                raise SbomError(f'{path.name}: component {id} uses {ref}, which [licenses] does not define')
+        license = text('license')
+        if license and (refs := undefined_refs(license, licenses)):
+            raise SbomError(f'{path.name}: component {id} uses {", ".join(refs)}, which [licenses] does not define')
+        archives = strings('archives')
+        if archives and not license:
+            raise SbomError(f'{path.name}: component {id} has archives, which ScanCode cannot read, so needs a license')
         repository = text('repository')
         if repository is not None and repository not in submodules():
             raise SbomError(f'{path.name}: component {id} has repository {repository}, which is not a submodule')
+        name = text('name') or (Path(repository).name if repository else None)
+        if name is None:
+            raise SbomError(f'{path.name}: component {id} needs a name, as it has no repository to take it from')
         if (entry.get('version_file') is None) != (entry.get('version_regex') is None):
             raise SbomError(f'{path.name}: component {id} needs both version_file and version_regex, or neither')
         components[id] = Component(
-            id=id, name=str(entry['name']), supplier=suppliers[supplier], license=license,
-            paths=strings('paths') or ((f'{repository}/',) if repository else ()), archives=strings('archives'),
+            id=id, name=name, supplier=suppliers[supplier], license=license,
+            paths=strings('paths') or ((f'{repository}/',) if repository else ()), archives=archives,
             repository=repository,
             version=text('version'), version_file=text('version_file'), version_regex=text('version_regex'),
             parent=None, cpe=text('cpe'), purl=text('purl'), upstream=text('upstream'),
             notes=text('notes'), description=text('description'))
     components = {id: replace(c, parent=parent_of(c, components.values(), path)) for id, c in components.items()}
-    return Manifest(components, licenses, suppliers['duet3d'])
+    return Manifest(components, licenses, file_licenses, renames, suppliers[CREATOR])
 
 
 def parent_of(c: Component, components: Iterable[Component], manifest: Path) -> str | None:
-    """The component c is vendored in: the one with the longest directory that contains c's paths. The
-    toolchain's libraries are installed side by side, not vendored in each other, so they have none."""
-    parents: set[str] = set()
-    for p in c.paths:
-        if p.startswith(TOOLCHAIN_PREFIX):
-            continue
-        containing = [(q, other.id) for other in components if other is not c
-                      for q in other.paths if q.endswith('/') and p != q and p.startswith(q)]
-        if containing:
-            parents.add(max(containing, key=lambda qo: len(qo[0]))[1])
-    if len(parents) > 1:
-        raise SbomError(f'{manifest.name}: component {c.id} has paths in more than one component: '
-                        + ', '.join(sorted(parents)))
-    return next(iter(parents), None)
+    """The component c is vendored in: the one with the longest directory that contains all of c's
+    paths. The toolchain's libraries are installed side by side, not vendored in each other, so they
+    have none."""
+    paths = [p for p in c.paths if not p.startswith(TOOLCHAIN_PREFIX)]
+    if not paths:
+        return None
+    containing = [(q, other.id) for other in components if other is not c for q in other.paths
+                  if q.endswith('/') and all(p != q and p.startswith(q) for p in paths)]
+    if containing:
+        return max(containing, key=lambda qo: len(qo[0]))[1]
+    if any(p.startswith(q) for other in components if other is not c for q in other.paths if q.endswith('/')
+           for p in paths):
+        raise SbomError(f'{manifest.name}: no component contains all the paths of component {c.id}')
+    return None
 
 
 # What the build put in the image
@@ -288,6 +315,185 @@ def assign(inputs: Inputs, build: Build, manifest: Manifest) -> dict[str, set[Pa
     return assigned
 
 
+def scanned_keys(files: set[Path], build: Build, inputs: Inputs) -> tuple[list[str], bool]:
+    """The keys of a component's files that ScanCode reads, and whether it has others: toolchain
+    archives and files the build generated, whose licence is the component's declared one."""
+    tree = build.tree.resolve()
+    readable = [f for f in files if f not in inputs.toolchain_files and not f.is_relative_to(tree)]
+    return sorted(file_key(f, build) for f in readable), len(readable) < len(files)
+
+
+# Licences
+
+
+@dataclass(frozen=True)
+class Scan:
+    """What ScanCode found in a file."""
+    licence: str | None  # an SPDX expression; ScanCode's own licences are LicenseRef-scancode-*
+    holders: tuple[str, ...]  # its copyright holders
+
+
+@dataclass(frozen=True)
+class Licences:
+    """sbom/licences.json: what ScanCode found in each file of the images and in each component's
+    licence files, by key, and the name and URL of each of ScanCode's own licences it found."""
+    scancode: str | None  # the version of ScanCode
+    files: dict[str, Scan]
+    references: dict[str, Organisation]
+
+
+def load_licences(path: Path = LICENCES) -> Licences:
+    if not path.exists():
+        return Licences(None, {}, {})
+    document = cast(dict[str, object], json.loads(path.read_text()))
+    files = cast(dict[str, dict[str, object]], document['files'])
+    references = cast(dict[str, dict[str, str]], document.get('licences', {}))
+    return Licences(cast(str | None, document.get('scancode')),
+                    {k: Scan(cast(str | None, v.get('licence')), tuple(cast(list[str], v.get('holders', []))))
+                     for k, v in files.items()},
+                    {k: Organisation(v['name'], v['url']) for k, v in references.items()})
+
+
+def write_licences(licences: Licences, path: Path = LICENCES) -> None:
+    """One line a file, so a change to what ScanCode finds in a file is one line of the diff."""
+    def line(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
+    def scan(s: Scan) -> dict[str, object]:
+        entry: dict[str, object] = {'licence': s.licence} if s.licence else {}
+        return entry | ({'holders': list(s.holders)} if s.holders else {})
+
+    files = [f'    {line(k)}: {line(scan(licences.files[k]))}' for k in sorted(licences.files)]
+    references = [f'    {line(k)}: {line({"name": v.name, "url": v.url})}' for k, v in sorted(licences.references.items())]
+    path.write_text(f'{{\n  "scancode": {line(licences.scancode)},\n'
+                    '  "licences": {\n' + ',\n'.join(references) + '\n  },\n'
+                    '  "files": {\n' + ',\n'.join(files) + '\n  }\n}\n')
+
+
+# What ScanCode reports that is not a licence of the file
+NOT_LICENCES = {
+    'LicenseRef-scancode-unknown-license-reference',  # "see the LICENSE file": the component's licence
+    'LicenseRef-scancode-warranty-disclaimer',
+}
+# What ScanCode reports for "GPL" with no version, as in "Licence: GPL" or "the GNU GPL", which in a
+# component under a version of the GPL means that version
+UNVERSIONED_GPL = 'GPL-1.0-or-later'
+LICENCE_FILE = re.compile(r'(LICEN[CS]E|COPYING)([.-]\w+)?', re.IGNORECASE)
+
+
+def licence_ids(expression: str) -> set[str]:
+    """The licences and exceptions of an SPDX expression."""
+    return set(re.findall(r'[\w.+-]+', expression)) - {'AND', 'OR', 'WITH'}
+
+
+def and_terms(expression: str) -> list[str]:
+    """The operands of an SPDX expression's top-level ANDs, without enclosing parentheses: A AND
+    (B OR C) is A and B OR C, and (A AND B) AND C is A, B and C."""
+    parts: list[list[str]] = [[]]
+    depth = 0
+    for token in re.findall(r'[()]|[^\s()]+', expression):
+        if token == 'AND' and depth == 0:
+            parts.append([])
+            continue
+        depth += {'(': 1, ')': -1}.get(token, 0)
+        parts[-1].append(token)
+    terms: list[str] = []
+    for part in parts:
+        text = ' '.join(part).replace('( ', '(').replace(' )', ')')
+        if enclosed(text):
+            terms += and_terms(text[1:-1])
+        elif text:
+            terms.append(text)
+    return terms
+
+
+def enclosed(text: str) -> bool:
+    """Whether text is in parentheses that match each other."""
+    if not text.startswith('('):
+        return False
+    depth = 0
+    for i, char in enumerate(text):
+        depth += {'(': 1, ')': -1}.get(char, 0)
+        if depth == 0:
+            return i == len(text) - 1
+    return False
+
+
+def all_of(terms: Iterable[str]) -> str | None:
+    """The SPDX expression requiring each of terms, each once and in order."""
+    unique = sorted(set(terms))
+    return ' AND '.join(f'({t})' if ' OR ' in t and len(unique) > 1 else t for t in unique) or None
+
+
+def file_licence(key: str, licences: Licences, manifest: Manifest, declared: str | None) -> str | None:
+    """A file's licence: its [files] entry, or what ScanCode found in it less what is not a licence;
+    None if neither says."""
+    overrides = [p for p in manifest.file_licenses if key == p or (p.endswith('/') and key.startswith(p))]
+    if overrides:
+        return manifest.file_licenses[max(overrides, key=len)]
+    found = licences.files[key].licence
+    if found is None:
+        return None
+    found = re.sub(r'[\w.+-]+', lambda m: manifest.renames.get(m[0], m[0]), found)
+    ignore = set(NOT_LICENCES)
+    if declared and any(i.startswith('GPL-') for i in licence_ids(declared)):
+        ignore.add(UNVERSIONED_GPL)
+    return all_of(t for t in and_terms(found) if not licence_ids(t) <= ignore)
+
+
+def licence_files(c: Component) -> list[str]:
+    """The keys of the licence files at the top of a component's directories, or of its repository's
+    src/ if the top of the repository has none, as where a fork keeps the upstream tree in src/."""
+    def found(directory: str) -> list[str]:
+        if directory.startswith(TOOLCHAIN_PREFIX) or not (ROOT / directory).is_dir():
+            return []
+        return [f'{directory}{f.name}' for f in (ROOT / directory).iterdir()
+                if f.is_file() and LICENCE_FILE.fullmatch(f.name)]
+
+    files = [k for p in c.paths if p.endswith('/') for k in found(p)]
+    if not files and c.repository:
+        files = found(f'{c.repository}/src/')
+    return sorted(files)
+
+
+@dataclass(frozen=True)
+class Licensing:
+    declared: str | None  # its licence file's licence, or the manifest's
+    concluded: str  # the licences of its files, or NOASSERTION if nothing says
+    holders: tuple[str, ...]  # the copyright holders in its files
+    mismatches: tuple[tuple[str, str], ...]  # its files the declared licence does not cover, with their licence
+
+
+def licensing(c: Component, keys: list[str], unread: bool, licences: Licences, manifest: Manifest) -> Licensing:
+    """A component's licences, from the keys of its files that ScanCode reads; unread is whether it
+    has others, whose licence is the declared one. A file is not a mismatch if its licence is in
+    [files], which says it was reviewed, or it is the toolchain's, which is installed whole, so has no
+    other code inside it."""
+    missing = [k for k in keys + licence_files(c) if k not in licences.files]
+    if missing:
+        raise SbomError(f'{LICENCES.relative_to(ROOT)} does not have these files of {c.name}: run scripts/build.py '
+                        'licences --update\n  ' + '\n  '.join(missing[:20])
+                        + (f'\n  and {len(missing) - 20} more' if len(missing) > 20 else ''))
+    declared = c.license or all_of(t for k in licence_files(c) if (found := file_licence(k, licences, manifest, None))
+                                   for t in and_terms(found))
+    terms: list[str] = []
+    mismatches: list[tuple[str, str]] = []
+    for key in keys:
+        found = file_licence(key, licences, manifest, declared)
+        if found is None:
+            unread = True
+            continue
+        terms += and_terms(found)
+        reviewed = key.startswith(TOOLCHAIN_PREFIX) or any(
+            key == p or (p.endswith('/') and key.startswith(p)) for p in manifest.file_licenses)
+        if declared and not reviewed and not licence_ids(found) <= licence_ids(declared):
+            mismatches.append((key, found))
+    if unread and declared:
+        terms += and_terms(declared)
+    holders = sorted({h for k in keys for h in licences.files[k].holders})
+    return Licensing(declared, all_of(terms) or 'NOASSERTION', tuple(holders), tuple(mismatches))
+
+
 # Versions and repositories
 
 
@@ -314,9 +520,7 @@ def repository(path: str) -> Repository:
     (its own remote may be a developer's fork)."""
     directory = ROOT / path
     commit = git(directory, 'rev-parse', 'HEAD')
-    # Not git describe: CI's shallow clones have no tags, and the SBOM should not depend on them
-    dirty = git(directory, 'status', '--porcelain', '--untracked-files=no', '--ignore-submodules=untracked')
-    version = commit[:12] + ('-dirty' if dirty else '')
+    version = describe(directory, '--exclude=*')  # no tag, so only the commit
     url = None
     superproject = git(directory, 'rev-parse', '--show-superproject-working-tree')
     if superproject:
@@ -333,6 +537,30 @@ def repository(path: str) -> Repository:
     if url:
         url = re.sub(r'^git@([^:]+):', r'https://\1/', url).removesuffix('.git')
     return Repository(commit, version, url)
+
+
+def describe(directory: Path, *tags: str) -> str:
+    """git describe of a repository's commit from the tags chosen, or its abbreviated commit if none
+    is an ancestor, with -dirty if it has uncommitted changes to its tracked files, or a submodule has
+    them or a commit other than the one the repository records. Untracked files do not count."""
+    return git(directory, 'describe', '--tags', '--always', '--dirty', '--abbrev=12', *tags)
+
+
+# Duet3D's release tags: 3.7.0, 3.7.0-rc.2, v2.4.1
+RELEASE_TAGS = ('[0-9]*', 'v[0-9]*')
+
+
+@cache
+def release(path: str) -> str:
+    """A repository's version from its latest release tag, as git describe gives it (3.7.0, or
+    3.7.0-18-gb63a2bfd38ee 18 commits after it), with -dirty if it has uncommitted changes; its
+    abbreviated commit if it has no release tag. Only for Duet3D's repositories: the tags of Duet3D's
+    forks of third-party projects are Duet3D's releases, not the project's."""
+    directory = ROOT / path
+    if git(directory, 'rev-parse', '--is-shallow-repository') == 'true':
+        raise SbomError(f'{path} is a shallow clone, so git describe cannot find its release: fetch its history '
+                        'and tags, e.g. with git fetch --unshallow --filter=tree:0 --tags')
+    return describe(directory, *(f'--match={t}' for t in RELEASE_TAGS))
 
 
 @cache
@@ -368,7 +596,7 @@ def read_version(c: Component, build: Build, manifest: Manifest) -> str:
             return str(int(part)) if part.isdigit() else part
         return '.'.join(number(g) for g in m.groups() if g is not None)
     if c.repository:
-        return repository(c.repository).version
+        return release(c.repository) if c.supplier == manifest.creator else repository(c.repository).version
     # Not the parent's version: that is a release of the parent, which vulnerability databases would
     # take for a release of this component. The commit names exactly the copy that was compiled.
     if (owner := vendored_in(c, manifest)) and owner.repository:
@@ -406,7 +634,21 @@ def bsi_properties(executable: bool, filename: str) -> list[tuple[str, str]]:
             ('bsi:component:filename', filename)]
 
 
-def component_entry(c: Component, files: set[Path], build: Build, manifest: Manifest) -> dict[str, object]:
+def licence_references(expression: str, licences: Licences, manifest: Manifest) -> list[dict[str, str]]:
+    """Links to the texts of the LicenseRef-* licences of an expression: ScanCode's are in its
+    LicenseDB, under the key the id ends with."""
+    known = manifest.licenses | licences.references
+
+    def text(ref: str) -> Organisation:
+        key = ref.removeprefix('LicenseRef-scancode-')
+        return known.get(ref) or Organisation(key, f'https://scancode-licensedb.aboutcode.org/{key}')
+    return [{'type': 'license', 'url': text(ref).url, 'comment': text(ref).name}
+            for ref in dict.fromkeys(re.findall(r'LicenseRef-[\w.-]+', expression))
+            if ref in known or ref.startswith('LicenseRef-scancode-')]
+
+
+def component_entry(c: Component, files: set[Path], licence: Licensing, build: Build, manifest: Manifest,
+                    licences: Licences) -> dict[str, object]:
     version = read_version(c, build, manifest)
     executable = any(f.suffix in SOURCE_SUFFIXES or f.suffix in ('.a', '.o') for f in files)
     entry: dict[str, object] = {
@@ -419,8 +661,12 @@ def component_entry(c: Component, files: set[Path], build: Build, manifest: Mani
     }
     if c.description:
         entry['description'] = c.description
-    if found := licenses(c.license):
+    if found := licenses(licence.concluded):
         entry['licenses'] = found
+    # Not for the creator's own code, whose files have no copyright notices: its holders would be only
+    # those of the third-party portions some of its files have
+    if licence.holders and c.supplier != manifest.creator:
+        entry['copyright'] = '; '.join(licence.holders)
     # No hashes: the component is compiled into the image, not delivered as a file whose hash could be
     # checked, and a hash of its sources would differ between boards that compile different files of
     # the same commit. The image's hash is on the firmware component.
@@ -432,8 +678,7 @@ def component_entry(c: Component, files: set[Path], build: Build, manifest: Mani
     references: list[dict[str, str]] = []
     if repo and repo.url:
         references.append({'type': 'vcs', 'url': repo.url, 'comment': f'commit {repo.commit}'})
-    references += [{'type': 'license', 'url': manifest.licenses[ref].url, 'comment': manifest.licenses[ref].name}
-                   for ref in dict.fromkeys(re.findall(r'LicenseRef-[\w.-]+', c.license))]
+    references += licence_references(licence.concluded, licences, manifest)
     if references:
         entry['externalReferences'] = references
     if c.upstream or c.notes:
@@ -458,12 +703,17 @@ def component_entry(c: Component, files: set[Path], build: Build, manifest: Mani
 def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, object], list[str]]:
     """The SBOM of a board's build, and warnings about uncommitted changes."""
     manifest = manifest or load_manifest()
+    licences = load_licences()
     build = read_build(preset)
-    assigned = assign(linked_inputs(build), build, manifest)
+    inputs = linked_inputs(build)
+    assigned = assign(inputs, build, manifest)
     present = [c for c in manifest.components.values() if c.id in assigned]
+    licensings = {c.id: licensing(c, *scanned_keys(assigned[c.id], build, inputs), licences, manifest) for c in present}
     project = next(c for c in present if c.repository == f'src/{build.project}')
     warnings = [f'{path} has uncommitted changes' for path in dict.fromkeys(c.repository for c in present)
                 if path and repository(path).version.endswith('-dirty')]
+    warnings += [f'{c.name} has {len(licensings[c.id].mismatches)} files with licences its own does not cover: '
+                 'see scripts/build.py licences' for c in present if licensings[c.id].mismatches]
 
     # A vendored component depends on the nearest component it is vendored in that is in the image
     def owner(c: Component) -> str:
@@ -488,7 +738,7 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
         'name': image.stem,
         'version': read_version(project, build, manifest),
         'description': f'{build.project} firmware built from preset {build.preset}',
-        'licenses': licenses(project.license),
+        'licenses': licenses(licensings[project.id].declared or 'NOASSERTION'),
         'hashes': [{'alg': 'SHA-512', 'content': sha512(image)},
                    {'alg': 'SHA-256', 'content': hashlib.sha256(image.read_bytes()).hexdigest()}],
         'properties': properties(
@@ -513,7 +763,7 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
             'lifecycles': [{'phase': 'build'}],
             'tools': {'components': [
                 {'type': 'application', 'name': 'DuetFirmware scripts/build.py sbom', 'supplier': manifest.creator.entity(),
-                 'version': workspace.version},
+                 'version': release('.')},
                 {'type': 'application', 'name': tool[1] if tool else build.compiler.name,
                  'supplier': {'name': 'Arm Limited', 'url': ['https://developer.arm.com']},
                  'version': tool[2] if tool else compiler_version(build.compiler).splitlines()[0]},
@@ -522,7 +772,8 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
             'supplier': manifest.creator.entity(),
             'component': firmware,
         },
-        'components': [component_entry(c, assigned[c.id], build, manifest) for c in present],
+        'components': [component_entry(c, assigned[c.id], licensings[c.id], build, manifest, licences)
+                       for c in present],
         'dependencies': [{'ref': ref, 'dependsOn': refs} for ref, refs in depends.items()],
         # Every file in the image belongs to a component, so the list is complete
         'compositions': [{'aggregate': 'complete', 'assemblies': ['firmware'], 'dependencies': ['firmware']}],

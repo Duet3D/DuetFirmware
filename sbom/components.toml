@@ -4,15 +4,19 @@
 # headers of the objects in the image (from the build's Ninja dependencies and linker map) and the
 # toolchain's libraries it linked. Each file belongs to the component with the longest path that
 # contains it, so a library vendored inside another component gets its own entry; it is vendored in
-# the component with the longest directory that contains its paths. Every file must belong to one:
+# the component with the longest directory that contains all its paths. Every file must belong to one:
 # scripts/sbom.py fails, naming the files, when new code is not covered here.
 #
 # [suppliers.<id>]      who makes a component: name and url
-# [licenses.<id>]       a LicenseRef-* licence that has no SPDX identifier: name and url of its text
+# [licenses.<id>]       a LicenseRef-* licence that ScanCode does not know: name and url of its text
+# [files]               "<file or directory/>" = the SPDX licence of files whose licence ScanCode gets
+#                       wrong, in place of what it found, with a comment saying why
+# [scancode]            "<SPDX id>" = the licence that a licence ScanCode finds is wherever it finds it
+#                       in this code, for one it gets wrong too often for [files]
 # [components.<id>]     a component; <id> is its bom-ref in the SBOM
-#   name                its name
-#   supplier            a [suppliers] id
-#   license             an SPDX licence expression, or NOASSERTION if the licence is not known
+#   name                its name; without it, the directory name of its repository
+#   supplier            a [suppliers] id; without it, duet3d
+#   license             its declared SPDX licence, only for one ScanCode cannot read: toolchain archives
 #   paths               files and directories (ending in /) it is made of, from the repository root,
 #                       or from the toolchain's install directory if they start with @toolchain/;
 #                       without it, the directory of its repository
@@ -27,13 +31,21 @@
 #   notes               how it differs from upstream
 #   description         a short description
 #
-# Without version or version_file, a component with a repository has its commit as its version (the
-# first 12 hex digits, with -dirty if it has uncommitted changes), and one without has the commit of
-# the repository it is vendored in. Never the parent's release version: vulnerability databases would
-# take that for a release of the component itself.
+# Without version or version_file, a Duet3D component with a repository has git describe's version
+# from its release tags (3.7.0, or 3.7.0-18-gb63a2bfd38ee after it), and any other component with a
+# repository has its commit (the first 12 hex digits): the tags of Duet3D's forks are Duet3D's
+# releases, not the project's. Either has -dirty if it has uncommitted changes. One without a
+# repository has the commit of the repository it is vendored in. Never the parent's release version:
+# vulnerability databases would take that for a release of the component itself.
 #
-# Third-party files inside Duet3D code (files with another author's copyright or another licence)
-# need a component of their own, or the SBOM gives them Duet3D's supplier and licence.
+# Licences and copyright holders are not written here: they are what ScanCode Toolkit found in the
+# component's files, kept in sbom/licences.json (scripts/build.py licences --update writes it). A
+# component's declared licence is that of the licence files (LICENSE, COPYING) at the top of its
+# directories, or its license here; its concluded licence, which the SBOM gives, is that of its files,
+# with the declared licence for files that do not say. scripts/build.py licences fails when a file's
+# licence is not covered by the declared licence of its component. That is third-party code inside
+# another component, which needs a component of its own, or else the SBOM gives it that component's
+# supplier; or a licence ScanCode got wrong, which [files] corrects.
 
 [suppliers.duet3d]
 name = "Duet3D Ltd"
@@ -111,60 +123,68 @@ url = "https://www.bosch-sensortec.com"
 name = "Georges Menie"
 url = "http://www.menie.org"
 
-[licenses.LicenseRef-FatFs]
-name = "FatFs licence (BSD-style, one clause)"
-url = "http://elm-chan.org/fsw/ff/doc/appnote.html#license"
-
-[licenses.LicenseRef-Atmel-ASF]
-name = "Atmel ASF licence (BSD-3-Clause with a clause restricting use to Atmel microcontrollers)"
-url = "https://github.com/Duet3D/CoreN2G/tree/master/src/SAM4S_4E_E70/asf"
-
-[licenses.LicenseRef-Microchip-ASF4]
-name = "Microchip software licence (use exclusively with Microchip products)"
-url = "https://github.com/Duet3D/CoreN2G/tree/master/src/SAME5x_C21"
+[licenses.LicenseRef-STMicroelectronics-AS-IS]
+name = "STMicroelectronics STM32CubeMX generated code, provided AS-IS"
+url = "https://github.com/Duet3D/CoreN2G/tree/master/src/STMCubeMX/Core"
 
 [licenses.LicenseRef-Newlib]
 name = "newlib licences (COPYING.NEWLIB: a collection of BSD-style licences)"
 url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 
-[licenses.LicenseRef-STMicroelectronics-AS-IS]
-name = "STMicroelectronics STM32CubeMX generated code, provided AS-IS"
-url = "https://github.com/Duet3D/CoreN2G/tree/master/src/STMCubeMX/Core"
+
+# Every file ScanCode finds this in is ASF 3 code with Atmel's header: BSD-3-Clause with a clause
+# restricting its use to Atmel microcontrollers, which is ScanCode's atmel-microcontroller word for word
+[scancode]
+"LicenseRef-scancode-proprietary-license" = "LicenseRef-scancode-atmel-microcontroller"
+
+# Files whose licence ScanCode gets wrong, or that mix code under different licences on purpose
+[files]
+"lib/FreeRTOS/src/include/freertos_task_additions.h" = "MIT"  # a freertos.org URL, read as GPL-2.0+ with exception
+"lib/CoreN2G/src/STM32/dwt.c" = "BSD-3-Clause"  # ST's "You may not use this file except in compliance", read as ECL-2.0
+"lib/CoreN2G/src/STM32/dwt.h" = "BSD-3-Clause"
+# "If you received this software component outside of a package", read as OSL-3.0
+"lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/LICENSE.txt" = "BSD-3-Clause"
+"lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Device/ST/STM32H5xx/LICENSE.txt" = "Apache-2.0"
+# "licensed under terms in the LICENSE file ... If no LICENSE file comes with this software, it is
+# provided AS-IS", and none does
+"lib/CoreN2G/src/STMCubeMX/Core/" = "LicenseRef-STMicroelectronics-AS-IS"
+"lib/CoreN2G/src/Interrupts.h" = "LGPL-3.0-only"  # "GNU Lesser General Public License version 3"; ScanCode reads LGPL-2.1+
+"src/DuetIAP/src/iap.h" = "GPL-2.0-only"  # "licensed under the terms of the GPL v2"
+"src/Duet3Expansion/src/CommandProcessing/ScanningSensorHandler.cpp" = "GPL-3.0-only"  # "GNU GPLv3"
+# Duet3D drivers with portions derived from Bosch's BSD-3-Clause drivers, as their headers say
+"src/RepRapFirmware/src/Heating/Sensors/BME280.cpp" = "GPL-3.0-only AND BSD-3-Clause"
+"src/RepRapFirmware/src/Heating/Sensors/BME68x.cpp" = "GPL-3.0-only AND BSD-3-Clause"
+"src/Duet3Expansion/src/Heating/Sensors/BME280.cpp" = "GPL-3.0-only AND BSD-3-Clause"
+"src/Duet3Expansion/src/Heating/Sensors/BME68x.cpp" = "GPL-3.0-only AND BSD-3-Clause"
+# LICENSE has both licences' texts, which ScanCode takes as all of them; the files say either
+"lib/LibMbedTls/LICENSE" = "Apache-2.0 OR GPL-2.0-or-later"
+"lib/LibMbedTls/library/sha512.c" = "Apache-2.0 OR GPL-2.0-or-later"  # from PuTTY's MIT code, relicensed with permission
+"src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/api/sockets.c" = "BSD-3-Clause"  # "Sockets BSD-Like API module"
+"src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/core/ipv4/dhcp.c" = "BSD-3-Clause"  # its permission for SICS to redistribute it
+"src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/netif/ppp/ppp_impl.h" = "LicenseRef-scancode-ppp"  # lwIP's PPP code, from pppd
 
 
 # The firmware projects
 
 [components.reprapfirmware]
-name = "RepRapFirmware"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "src/RepRapFirmware"
 version_file = "src/RepRapFirmware/src/Version.h"
 version_regex = 'MAIN_VERSION\s+"([^"]+)"'
 description = "Firmware for Duet 3 main boards"
 
 [components.duet3expansion]
-name = "Duet3Expansion"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "src/Duet3Expansion"
 version_file = "src/Duet3Expansion/src/Version.h"
 version_regex = 'define VERSION\s+"([^"]+)"'
 description = "Firmware for Duet 3 expansion and tool boards"
 
 [components.duet3bootloader]
-name = "Duet3Bootloader"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "src/Duet3Bootloader"
 version_file = "src/Duet3Bootloader/src/Version.h"
 version_regex = 'VERSION_TEXT\s+"([^ "]+)'
 description = "Bootloaders and CAN in-application programmers for Duet 3 boards"
 
 [components.duetiap]
-name = "DuetIAP"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "src/DuetIAP"
 version_file = "src/DuetIAP/src/Version.h"
 version_regex = 'VERSION_TEXT\s+"([^"]+)"'
@@ -174,37 +194,22 @@ description = "In-application programmers that update Duet main board firmware"
 # Duet3D libraries
 
 [components.coren2g]
-name = "CoreN2G"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "lib/CoreN2G"
 description = "Hardware abstraction layer for Duet3D firmware"
 
 [components.canlib]
-name = "CANlib"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "lib/CANlib"
 description = "CAN message definitions shared by Duet 3 main and expansion boards"
 
 [components.rrflibraries]
-name = "RRFLibraries"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "lib/RRFLibraries"
 description = "General-purpose, maths and RTOS interface classes shared by Duet3D firmware"
 
 [components.wifisocketserverrtos]
-name = "WiFiSocketServerRTOS"
-supplier = "duet3d"
-license = "GPL-3.0-only"
 repository = "lib/WiFiSocketServerRTOS"
 description = "Message formats of the WiFi module firmware, which has an SBOM of its own"
 
 [components.libtinyusb]
-name = "LibTinyusb"
-supplier = "duet3d"
-license = "MIT"
 repository = "lib/LibTinyusb"
 description = "TinyUSB build and configuration for Duet3D firmware"
 
@@ -214,7 +219,6 @@ description = "TinyUSB build and configuration for Duet3D firmware"
 [components.freertos]
 name = "FreeRTOS-Kernel"
 supplier = "freertos"
-license = "MIT"
 repository = "lib/FreeRTOS"
 version_file = "lib/FreeRTOS/src/include/task.h"
 version_regex = 'tskKERNEL_VERSION_NUMBER\s+"V([^"]+)"'
@@ -226,7 +230,6 @@ description = "Real-time operating system kernel"
 [components.mbedtls]
 name = "Mbed TLS"
 supplier = "mbedtls"
-license = "Apache-2.0 OR GPL-2.0-or-later"
 repository = "lib/LibMbedTls"
 version_file = "lib/LibMbedTls/include/mbedtls/build_info.h"
 version_regex = 'MBEDTLS_VERSION_STRING\s+"([^"]+)"'
@@ -238,7 +241,6 @@ description = "TLS and cryptography library"
 [components.tinyusb]
 name = "TinyUSB"
 supplier = "tinyusb"
-license = "MIT"
 repository = "lib/LibTinyusb/src/tinyusb"
 version_file = "lib/LibTinyusb/src/tinyusb/src/tusb_option.h"
 version_regex = 'TUSB_VERSION_MAJOR\s+(\d+).*?TUSB_VERSION_MINOR\s+(\d+).*?TUSB_VERSION_REVISION\s+(\d+)'
@@ -247,9 +249,7 @@ notes = "Duet3D fork"
 description = "USB host and device stack"
 
 [components.qfplib]
-name = "Qfplib-M0-full"
 supplier = "quinapalus"
-license = "GPL-2.0-only"
 repository = "lib/Qfplib-M0-full"
 description = "Floating-point library for Cortex-M0"
 
@@ -259,7 +259,6 @@ description = "Floating-point library for Cortex-M0"
 [components.lwip]
 name = "lwIP"
 supplier = "lwip"
-license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/"]
 version_file = "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/lwip/init.h"
 version_regex = 'LWIP_VERSION_MAJOR\s+(\d+).*?LWIP_VERSION_MINOR\s+(\d+).*?LWIP_VERSION_REVISION\s+(\d+)'
@@ -271,7 +270,6 @@ description = "TCP/IP stack"
 [components.mqtt-c]
 name = "MQTT-C"
 supplier = "mqtt-c"
-license = "MIT"
 paths = ["src/RepRapFirmware/src/Networking/MQTT/MQTT_C/"]
 version_file = "src/RepRapFirmware/src/Networking/MQTT/MQTT_C/CMakeLists.txt"
 version_regex = 'project\(MQTT-C VERSION ([\d.]+)'
@@ -282,7 +280,6 @@ description = "MQTT client"
 [components.fatfs-rrf]
 name = "FatFs"
 supplier = "chan"
-license = "LicenseRef-FatFs"
 paths = [
     "src/RepRapFirmware/src/Libraries/Fatfs/ff.c",
     "src/RepRapFirmware/src/Libraries/Fatfs/ff.h",
@@ -299,7 +296,6 @@ description = "FAT file system"
 [components.asf-rrf]
 name = "Atmel Software Framework"
 supplier = "microchip"
-license = "LicenseRef-Atmel-ASF AND LicenseRef-Microchip-ASF4"
 paths = [
     "src/RepRapFirmware/src/Libraries/sd_mmc/",
     "src/RepRapFirmware/src/Networking/LwipEthernet/GMAC/",
@@ -310,14 +306,15 @@ paths = [
     "src/RepRapFirmware/src/Hardware/SAME70/Ethernet/GmacInterface.h",
     "src/RepRapFirmware/src/Libraries/Fatfs/diskio.cpp",
     "src/RepRapFirmware/src/Libraries/Fatfs/fattime_rtc.cpp",
+    "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/lwipopts.h",
+    "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/arch/cc.h",
 ]
 notes = "GmacInterface, diskio.cpp and fattime_rtc.cpp are ASF code adapted for RepRapFirmware"
-description = "SD/MMC stack, FatFs glue and Ethernet MAC and PHY drivers"
+description = "SD/MMC stack, FatFs glue, Ethernet MAC and PHY drivers and lwIP port configuration"
 
 [components.sha1]
 name = "sha1"
 supplier = "paulej"
-license = "NOASSERTION"  # the file carries a copyright notice but no licence
 paths = ["src/RepRapFirmware/src/Libraries/sha1/"]
 version_file = "src/RepRapFirmware/src/Libraries/sha1/sha1.c"
 version_regex = '\$Id: sha1\.c \d+ (\d{4}-\d{2}-\d{2})'
@@ -326,14 +323,12 @@ description = "SHA-1 implementation"
 [components.bossa]
 name = "BOSSA"
 supplier = "shumatech"
-license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/bossa/"]
 description = "Flash programmer for Microchip SAM microcontrollers, used to update PanelDue"
 
 [components.newlib-rrf]
 name = "newlib (modified functions)"
 supplier = "newlib"
-license = "LicenseRef-Newlib"
 paths = [
     "src/RepRapFirmware/src/libc/local.h",
     "src/RepRapFirmware/src/libc/memcmp.c",
@@ -349,7 +344,6 @@ description = "C library functions"
 [components.libsupcxx-rrf]
 name = "libsupc++ (modified functions)"
 supplier = "gnu"
-license = "GPL-3.0-or-later WITH GCC-exception-3.1"
 paths = ["src/RepRapFirmware/src/libcpp/"]
 notes = "Copies of GNU libsupc++ exception handling, modified to save RAM; see readme-libcpp.txt"
 description = "C++ runtime support functions"
@@ -357,7 +351,6 @@ description = "C++ runtime support functions"
 [components.bme280-rrf]
 name = "BME280 Sensor API"
 supplier = "bosch"
-license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/Heating/Sensors/bme280_defs.h"]
 version_file = "src/RepRapFirmware/src/Heating/Sensors/bme280_defs.h"
 version_regex = '@version\s+v([\d.]+)'
@@ -368,7 +361,6 @@ description = "Bosch BME280 sensor definitions"
 [components.bme68x-rrf]
 name = "BME68x Sensor API"
 supplier = "bosch"
-license = "BSD-3-Clause"
 paths = ["src/RepRapFirmware/src/Heating/Sensors/bme68x_defs.h"]
 version_file = "src/RepRapFirmware/src/Heating/Sensors/bme68x_defs.h"
 version_regex = '@version\s+v([\d.]+)'
@@ -382,7 +374,6 @@ description = "Bosch BME68x sensor definitions"
 [components.bme280-exp]
 name = "BME280 Sensor API"
 supplier = "bosch"
-license = "BSD-3-Clause"
 paths = ["src/Duet3Expansion/src/Heating/Sensors/bme280_defs.h"]
 version_file = "src/Duet3Expansion/src/Heating/Sensors/bme280_defs.h"
 version_regex = '@version\s+v([\d.]+)'
@@ -393,7 +384,6 @@ description = "Bosch BME280 sensor definitions"
 [components.bme68x-exp]
 name = "BME68x Sensor API"
 supplier = "bosch"
-license = "BSD-3-Clause"
 paths = ["src/Duet3Expansion/src/Heating/Sensors/bme68x_defs.h"]
 version_file = "src/Duet3Expansion/src/Heating/Sensors/bme68x_defs.h"
 version_regex = '@version\s+v([\d.]+)'
@@ -407,7 +397,6 @@ description = "Bosch BME68x sensor definitions"
 [components.fatfs-iap]
 name = "FatFs"
 supplier = "chan"
-license = "LicenseRef-FatFs"
 paths = ["src/DuetIAP/src/Libraries/Fatfs/"]
 version_file = "src/DuetIAP/src/Libraries/Fatfs/ff.h"
 version_regex = 'FatFs - [^\n]*?(R\d+\.\d+\w*)'
@@ -418,9 +407,13 @@ description = "FAT file system"
 [components.asf-iap]
 name = "Atmel Software Framework"
 supplier = "microchip"
-license = "LicenseRef-Atmel-ASF"
-paths = ["src/DuetIAP/src/Libraries/sd_mmc/"]
-description = "SD/MMC stack"
+paths = [
+    "src/DuetIAP/src/Libraries/sd_mmc/",
+    "src/DuetIAP/src/Libraries/Fatfs/conf_fatfs.h",
+    "src/DuetIAP/src/Libraries/Fatfs/diskio.c",
+    "src/DuetIAP/src/Libraries/Fatfs/fattime_rtc.c",
+]
+description = "SD/MMC stack and FatFs glue"
 
 
 # Third-party code vendored in CoreN2G
@@ -428,7 +421,6 @@ description = "SD/MMC stack"
 [components.asf3]
 name = "Atmel Software Framework (ASF 3)"
 supplier = "microchip"
-license = "LicenseRef-Atmel-ASF AND LicenseRef-Microchip-ASF4"
 paths = [
     "lib/CoreN2G/src/SAM4S_4E_E70/asf/",
     "lib/CoreN2G/src/SAM4S_4E_E70/Flash.cpp",
@@ -443,7 +435,6 @@ description = "Drivers and services for SAM4E, SAM4S and SAM E70 microcontroller
 [components.asf4]
 name = "Microchip Advanced Software Framework (ASF 4)"
 supplier = "microchip"
-license = "LicenseRef-Microchip-ASF4 AND LicenseRef-Atmel-ASF"
 paths = [
     "lib/CoreN2G/src/SAME5x_C21/SAME5x/aes/",
     "lib/CoreN2G/src/SAME5x_C21/SAME5x/Config/",
@@ -464,7 +455,6 @@ description = "Drivers for SAM E5x and SAM C21 microcontrollers"
 [components.microchip-startup]
 name = "Microchip device start-up code"
 supplier = "microchip"
-license = "Apache-2.0"
 paths = [
     "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/Startup.cpp",
     "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/Vectors.c",
@@ -478,14 +468,12 @@ description = "Reset handlers and interrupt vector tables"
 [components.st-dwt]
 name = "STMicroelectronics DWT delay functions"
 supplier = "st"
-license = "BSD-3-Clause"
 paths = ["lib/CoreN2G/src/STM32/dwt.c", "lib/CoreN2G/src/STM32/dwt.h"]
 description = "Cycle counter delays for STM32"
 
 [components.arduino-core]
 name = "Arduino SAM core"
 supplier = "arduino"
-license = "LGPL-2.1-or-later"
 paths = [
     "lib/CoreN2G/src/Print.h",
     "lib/CoreN2G/src/Wire.h",
@@ -505,7 +493,6 @@ description = "Serial, I2C, interrupt and reset functions"
 [components.arduino-pico-usb]
 name = "Arduino-Pico shared USB"
 supplier = "philhower"
-license = "LGPL-2.1-or-later"
 paths = ["lib/CoreN2G/src/TinyUsbInterface.cpp", "lib/CoreN2G/src/TinyUsbInterface.h"]
 upstream = "pkg:github/earlephilhower/arduino-pico"
 notes = "Adapted from the Arduino-Pico core's USB code; the upstream release is not recorded"
@@ -514,7 +501,6 @@ description = "TinyUSB interface shared between USB endpoints"
 [components.cmsis]
 name = "CMSIS"
 supplier = "arm"
-license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/arm/CMSIS/"]
 version = "5.4.0"
 purl = "pkg:github/arm-software/cmsis_5@{version}"
@@ -523,7 +509,6 @@ description = "Cortex Microcontroller Software Interface Standard"
 [components.samc21-dfp]
 name = "Microchip SAMC21 Device Family Pack"
 supplier = "microchip"
-license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/atmel/SAMC21_DFP/"]
 version = "1.2.176"
 description = "SAM C21 device headers"
@@ -531,7 +516,6 @@ description = "SAM C21 device headers"
 [components.same51-dfp]
 name = "Microchip SAME51 Device Family Pack"
 supplier = "microchip"
-license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/atmel/SAME51_DFP/"]
 version = "1.1.139"
 description = "SAM E51 device headers"
@@ -539,7 +523,6 @@ description = "SAM E51 device headers"
 [components.same54-dfp]
 name = "Microchip SAME54 Device Family Pack"
 supplier = "microchip"
-license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/atmel/SAME54_DFP/"]
 version = "1.1.134"
 description = "SAM E54 device headers"
@@ -547,7 +530,6 @@ description = "SAM E54 device headers"
 [components.stm32h5-hal]
 name = "STM32H5xx HAL Driver"
 supplier = "st"
-license = "BSD-3-Clause"
 paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/"]
 version_file = "lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/Src/stm32h5xx_hal.c"
 version_regex = 'HAL_VERSION_MAIN\s+\((0x\w+)UL\).*?HAL_VERSION_SUB1\s+\((0x\w+)UL\).*?HAL_VERSION_SUB2\s+\((0x\w+)UL\)'
@@ -557,14 +539,12 @@ description = "STM32H5 hardware abstraction layer"
 [components.stm32h5-cmsis-device]
 name = "STM32H5xx CMSIS Device"
 supplier = "st"
-license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Device/ST/STM32H5xx/"]
 description = "STM32H5 device headers"
 
 [components.stm32-cmsis-core]
 name = "CMSIS-Core(M)"
 supplier = "arm"
-license = "Apache-2.0"
 paths = ["lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Include/"]
 version_file = "lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Include/cmsis_version.h"
 version_regex = '__CM_CMSIS_VERSION_MAIN\s+\(\s*(\d+)U\).*?__CM_CMSIS_VERSION_SUB\s+\(\s*(\d+)U\)'
@@ -573,7 +553,6 @@ description = "Cortex-M core headers, as distributed with STM32CubeH5"
 [components.stm32cubemx]
 name = "STM32CubeMX generated code"
 supplier = "st"
-license = "LicenseRef-STMicroelectronics-AS-IS"
 paths = ["lib/CoreN2G/src/STMCubeMX/Core/"]
 description = "STM32H5 configuration headers"
 
@@ -583,7 +562,6 @@ description = "STM32H5 configuration headers"
 [components.printf-stdarg]
 name = "printf-stdarg"
 supplier = "menie"
-license = "LGPL-2.0-or-later"
 paths = ["lib/RRFLibraries/src/General/SafeVsnprintf.cpp"]
 notes = "Georges Menie's printf, by way of the FreeRTOS ports; converted to C++ and extended with floating point formats by Duet3D"
 description = "printf formatting"
