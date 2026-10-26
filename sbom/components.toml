@@ -35,11 +35,13 @@
 #   description         a short description
 #
 # Without version or version_file, a Duet3D component with a repository has git describe's version
-# from its release tags (3.7.0, or 3.7.0-18-gb63a2bfd38ee after it), and any other component with a
-# repository has its commit (the first 12 hex digits): the tags of Duet3D's forks are Duet3D's
-# releases, not the project's. Either has -dirty if it has uncommitted changes. One without a
-# repository has the commit of the repository it is vendored in. Never the parent's release version:
-# vulnerability databases would take that for a release of the component itself.
+# from its release tags (3.7.0, or 3.7.0-18-gb63a2bfd38ee after it, with -dirty if it has uncommitted
+# changes). Any other component has no version of its own, so it has the date its code was last
+# changed, as TR-03183-2 says: the date of the last commit to its sources and headers in its
+# repository or the one it is vendored in (2026-09-06T14:03:11Z, in UTC), or the newest modification
+# time of those with uncommitted changes. The tags of Duet3D's forks are Duet3D's releases, not the
+# project's; and never the parent's release version, which vulnerability databases would take for a
+# release of the component itself.
 #
 # Licences and copyright holders are not written here: they are what ScanCode Toolkit found in the
 # component's files, kept in sbom/licences.json (scripts/build.py licences --update writes it). A

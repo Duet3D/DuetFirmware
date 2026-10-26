@@ -608,13 +608,51 @@ def read_version(c: Component, build: Build, manifest: Manifest) -> str:
                 return str(int(part, 16))
             return str(int(part)) if part.isdigit() else part
         return '.'.join(number(g) for g in m.groups() if g is not None)
-    if c.repository:
-        return release(c.repository) if c.supplier == manifest.creator else repository(c.repository).version
+    if c.repository and c.supplier == manifest.creator:
+        return release(c.repository)
+    # No version of its own, so TR-03183-2 (section 5.2.2) wants the date its files were last changed.
     # Not the parent's version: that is a release of the parent, which vulnerability databases would
-    # take for a release of this component. The commit names exactly the copy that was compiled.
-    if (owner := vendored_in(c, manifest)) and owner.repository:
-        return repository(owner.repository).version
+    # take for a release of this component.
+    owner = c if c.repository else vendored_in(c, manifest)
+    if owner and owner.repository:
+        return last_changed(owner.repository, code_pathspecs(c, owner.repository, manifest))
     raise SbomError(f'{c.name} has no version, repository or parent in {MANIFEST.relative_to(ROOT)}')
+
+
+CODE_SUFFIXES = SOURCE_SUFFIXES | {'.h', '.hh', '.hpp', '.hxx', '.inc'}
+
+
+def code_pathspecs(c: Component, path: str, manifest: Manifest) -> tuple[str, ...]:
+    """The pathspecs, in repository path, of a component's code: its paths, less those of the components
+    vendored in them."""
+    root = f'{path}/'
+    own = [p for p in c.paths if p.startswith(root)]
+    nested = [q for other in manifest.components.values() if other is not c for q in other.paths
+              if any(q != p and p.endswith('/') and q.startswith(p) for p in own)]
+    return (tuple(p.removeprefix(root) or '.' for p in own)
+            + tuple(f':(exclude){q.removeprefix(root)}' for q in nested))
+
+
+@cache
+def last_changed(path: str, pathspecs: tuple[str, ...]) -> str:
+    """When the sources and headers of pathspecs in a repository last changed, as an RFC 3339 date-time
+    in UTC: the newest modification time of those with uncommitted changes, or else the date of the
+    last commit to them. Not the files' own times otherwise: they are when the files were checked out.
+    Only code counts: a commit that changes only how it is built does not change the component."""
+    directory = ROOT / path
+    if git(directory, 'rev-parse', '--is-shallow-repository') == 'true':
+        raise SbomError(f'{path} is a shallow clone, so git cannot say when its files last changed: fetch its '
+                        'history, e.g. with git fetch --unshallow --filter=tree:0 --tags')
+    files = [f for f in git(directory, 'ls-files', '--', *pathspecs).splitlines() if Path(f).suffix in CODE_SUFFIXES]
+    if not files:
+        raise SbomError(f'{path} has no sources or headers in {", ".join(pathspecs)}')
+    changed = [directory / f for f in git(directory, 'diff', 'HEAD', '--name-only', '--', *files).splitlines()
+               if (directory / f).exists()]
+    if changed:
+        seconds = max(f.stat().st_mtime for f in changed)
+    else:
+        seconds = float(git(directory, 'log', '-1', '--format=%ct', '--', *files))
+    return datetime.datetime.fromtimestamp(int(seconds), datetime.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
 # The CycloneDX document
@@ -737,9 +775,10 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
     pairs = bsi_properties(executable, None)
     if repo:
         pairs.append(('duet3d:sbom:commit', repo.commit))
-    if c.version is None and c.version_file is None and c.repository is None and (owner := vendored_in(c, manifest)):
-        pairs.append(('duet3d:sbom:version-source', f'commit of {owner.name} it is vendored in, '
-                                                    'as the upstream version is not known'))
+    if (c.version is None and c.version_file is None and not (c.repository and c.supplier == manifest.creator)
+            and (owner := c if c.repository else vendored_in(c, manifest))):
+        pairs.append(('duet3d:sbom:version-source', f'date its code last changed in {owner.name}, '
+                                                    'as it has no version of its own'))
     entry['properties'] = properties(pairs)
     return entry
 
