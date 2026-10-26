@@ -258,7 +258,10 @@ description = "USB host and device stack"
 
 [components.qfplib]
 supplier = "quinapalus"
+modified = true
 repository = "lib/Qfplib-M0-full"
+upstream = "pkg:github/mysterywolf/qfplib-m0-full"
+notes = "Duet3D fork with float comparison functions, linker-generated farcall stubs and fixes for GCC 15"
 description = "Floating-point library for Cortex-M0"
 
 
