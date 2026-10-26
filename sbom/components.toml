@@ -16,7 +16,9 @@
 #                       in this code, for one it gets wrong too often for [files]
 # [components.<id>]     a component; <id> is its bom-ref in the SBOM
 #   name                its name; without it, the directory name of its repository
-#   supplier            a [suppliers] id; without it, duet3d
+#   supplier            a [suppliers] id of who made it; without it, duet3d
+#   modified            true if Duet3D changed its code: the SBOM then gives Duet3D as its creator, as
+#                       TR-03183-2 says, and its supplier as the creator of its ancestor in the pedigree
 #   license             its declared SPDX licence, only for one ScanCode cannot read: toolchain archives
 #   paths               files and directories (ending in /) it is made of, from the repository root,
 #                       or from the toolchain's install directory if they start with @toolchain/;
@@ -28,7 +30,7 @@
 #   version_regex       the regex that finds it there; its groups are joined with dots, numbers
 #                       losing leading zeros and 0x hex numbers converted to decimal
 #   cpe, purl           identifiers for vulnerability databases; {version} is replaced
-#   upstream            purl of the project it is a fork or copy of, if it has been modified
+#   upstream            purl of the project a modified component is a fork or copy of
 #   notes               how it differs from upstream
 #   description         a short description
 #
@@ -220,6 +222,7 @@ description = "TinyUSB build and configuration for Duet3D firmware"
 [components.freertos]
 name = "FreeRTOS-Kernel"
 supplier = "freertos"
+modified = true
 repository = "lib/FreeRTOS"
 version_file = "lib/FreeRTOS/src/include/task.h"
 version_regex = 'tskKERNEL_VERSION_NUMBER\s+"V([^"]+)"'
@@ -231,6 +234,7 @@ description = "Real-time operating system kernel"
 [components.mbedtls]
 name = "Mbed TLS"
 supplier = "mbedtls"
+modified = true
 repository = "lib/LibMbedTls"
 version_file = "lib/LibMbedTls/include/mbedtls/build_info.h"
 version_regex = 'MBEDTLS_VERSION_STRING\s+"([^"]+)"'
@@ -242,6 +246,7 @@ description = "TLS and cryptography library"
 [components.tinyusb]
 name = "TinyUSB"
 supplier = "tinyusb"
+modified = true
 repository = "lib/LibTinyusb/src/tinyusb"
 version_file = "lib/LibTinyusb/src/tinyusb/src/tusb_option.h"
 version_regex = 'TUSB_VERSION_MAJOR\s+(\d+).*?TUSB_VERSION_MINOR\s+(\d+).*?TUSB_VERSION_REVISION\s+(\d+)'
@@ -260,6 +265,7 @@ description = "Floating-point library for Cortex-M0"
 [components.lwip]
 name = "lwIP"
 supplier = "lwip"
+modified = true
 paths = ["src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/"]
 version_file = "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/lwip/init.h"
 version_regex = 'LWIP_VERSION_MAJOR\s+(\d+).*?LWIP_VERSION_MINOR\s+(\d+).*?LWIP_VERSION_REVISION\s+(\d+)'
@@ -297,6 +303,7 @@ description = "FAT file system"
 [components.asf-rrf]
 name = "Atmel Software Framework"
 supplier = "microchip"
+modified = true
 paths = [
     "src/RepRapFirmware/src/Libraries/sd_mmc/",
     "src/RepRapFirmware/src/Networking/LwipEthernet/GMAC/",
@@ -330,6 +337,7 @@ description = "Flash programmer for Microchip SAM microcontrollers, used to upda
 [components.newlib-rrf]
 name = "newlib (modified functions)"
 supplier = "newlib"
+modified = true
 paths = [
     "src/RepRapFirmware/src/libc/local.h",
     "src/RepRapFirmware/src/libc/memcmp.c",
@@ -345,6 +353,7 @@ description = "C library functions"
 [components.libsupcxx-rrf]
 name = "libsupc++ (modified functions)"
 supplier = "gnu"
+modified = true
 paths = ["src/RepRapFirmware/src/libcpp/"]
 notes = "Copies of GNU libsupc++ exception handling, modified to save RAM; see readme-libcpp.txt"
 description = "C++ runtime support functions"
@@ -456,6 +465,7 @@ description = "Drivers for SAM E5x and SAM C21 microcontrollers"
 [components.microchip-startup]
 name = "Microchip device start-up code"
 supplier = "microchip"
+modified = true
 paths = [
     "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/Startup.cpp",
     "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/Vectors.c",
@@ -475,6 +485,7 @@ description = "Cycle counter delays for STM32"
 [components.arduino-core]
 name = "Arduino SAM core"
 supplier = "arduino"
+modified = true
 paths = [
     "lib/CoreN2G/src/Print.h",
     "lib/CoreN2G/src/Wire.h",
@@ -494,6 +505,7 @@ description = "Serial, I2C, interrupt and reset functions"
 [components.arduino-pico-usb]
 name = "Arduino-Pico shared USB"
 supplier = "philhower"
+modified = true
 paths = ["lib/CoreN2G/src/TinyUsbInterface.cpp", "lib/CoreN2G/src/TinyUsbInterface.h"]
 upstream = "pkg:github/earlephilhower/arduino-pico"
 notes = "Adapted from the Arduino-Pico core's USB code; the upstream release is not recorded"
@@ -563,6 +575,7 @@ description = "STM32H5 configuration headers"
 [components.printf-stdarg]
 name = "printf-stdarg"
 supplier = "menie"
+modified = true
 paths = ["lib/RRFLibraries/src/General/SafeVsnprintf.cpp"]
 notes = "Georges Menie's printf, by way of the FreeRTOS ports; converted to C++ and extended with floating point formats by Duet3D"
 description = "printf formatting"

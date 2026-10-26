@@ -65,7 +65,8 @@ class Component:
     """A component of sbom/components.toml; see there for what the fields mean."""
     id: str
     name: str
-    supplier: Organisation
+    supplier: Organisation  # who made it; its creator in the SBOM, unless Duet3D modified it
+    modified: bool  # whether Duet3D changed its code, which makes Duet3D its creator
     license: str | None  # its declared licence, if no licence file of its own says it
     paths: tuple[str, ...]
     archives: tuple[str, ...]
@@ -141,12 +142,18 @@ def load_manifest(path: Path = MANIFEST) -> Manifest:
             raise SbomError(f'{path.name}: component {id} needs a name, as it has no repository to take it from')
         if (entry.get('version_file') is None) != (entry.get('version_regex') is None):
             raise SbomError(f'{path.name}: component {id} needs both version_file and version_regex, or neither')
+        modified = entry.get('modified', False) is True
+        upstream = text('upstream')
+        if upstream and not modified:
+            raise SbomError(f'{path.name}: component {id} has an upstream, which is only for a modified component')
+        if upstream and '{version}' in upstream and entry.get('version') is None and entry.get('version_file') is None:
+            raise SbomError(f'{path.name}: component {id} has {{version}} in its upstream, but no upstream version')
         components[id] = Component(
-            id=id, name=name, supplier=suppliers[supplier], license=license,
+            id=id, name=name, supplier=suppliers[supplier], modified=modified, license=license,
             paths=strings('paths') or ((f'{repository}/',) if repository else ()), archives=archives,
             repository=repository,
             version=text('version'), version_file=text('version_file'), version_regex=text('version_regex'),
-            parent=None, cpe=text('cpe'), purl=text('purl'), upstream=text('upstream'),
+            parent=None, cpe=text('cpe'), purl=text('purl'), upstream=upstream,
             notes=text('notes'), description=text('description'))
     components = {id: replace(c, parent=parent_of(c, components.values(), path)) for id, c in components.items()}
     return Manifest(components, licenses, file_licenses, renames, suppliers[CREATOR])
@@ -671,11 +678,14 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
                     licences: Licences) -> dict[str, object]:
     version = read_version(c, build, manifest)
     executable = any(f.suffix in SOURCE_SUFFIXES or f.suffix in ('.a', '.o') for f in files)
+    # TR-03183-2 (section 8.1.8): whoever changes a component's code becomes its creator. Who made the
+    # code it was changed from is its ancestor in the pedigree.
+    creator = manifest.creator if c.modified else c.supplier
     entry: dict[str, object] = {
         'type': 'application' if c.repository == f'src/{build.project}' else 'library',
         'bom-ref': c.id,
-        'supplier': c.supplier.entity(),
-        'manufacturer': c.supplier.entity(),
+        'supplier': creator.entity(),
+        'manufacturer': creator.entity(),
         'name': c.name,
         'version': version,
     }
@@ -710,11 +720,17 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
     references += licence_references(f'{licence.concluded} {licence.declared or ""}', licences, manifest)
     if references:
         entry['externalReferences'] = references
-    if c.upstream or c.notes:
+    if c.modified or c.notes:
         pedigree: dict[str, object] = {}
-        if c.upstream:
-            pedigree['ancestors'] = [{'type': 'library', 'name': c.name, 'version': version,
-                                      'purl': c.upstream.format(version=version)}]
+        if c.modified:
+            ancestor: dict[str, object] = {'type': 'library', 'name': c.name,
+                                           'supplier': c.supplier.entity(), 'manufacturer': c.supplier.entity()}
+            # Only a version read from the code is the upstream's: a commit is the copy's
+            if c.version or c.version_file:
+                ancestor['version'] = version
+            if c.upstream:
+                ancestor['purl'] = c.upstream.format(version=version)
+            pedigree['ancestors'] = [ancestor]
         if c.notes:
             pedigree['notes'] = c.notes
         entry['pedigree'] = pedigree
