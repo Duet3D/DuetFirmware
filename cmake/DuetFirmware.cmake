@@ -120,6 +120,9 @@ function(duet_firmware_images TARGET)
         # With the source interleaved in Debug builds, which have the line information for it
         list(APPEND _commands COMMAND "${Python3_EXECUTABLE}" "${_duet_disassemble_script}"
             "${CMAKE_OBJDUMP}" "${_elf}" "${_base}.lst")
+        if(NOT DUET_DISASSEMBLY_LABELS)
+            list(APPEND _commands --no-labels)
+        endif()
         list(APPEND _images "${_base}.lst")
     endif()
     if(ARG_CRC)
