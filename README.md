@@ -78,33 +78,25 @@ The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run 
 
 ## SBOM
 
-For the Cyber Resilience Act, every firmware image has a Software Bill of Materials (SBOM). It is in CycloneDX 1.7 JSON, with the fields that BSI TR-03183-2 (version 2.1) requires. After building a board with CMake, to write its SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json` run:
+Every firmware image has a Software Bill of Materials (SBOM) for the Cyber Resilience Act: CycloneDX 1.7 JSON with the fields BSI TR-03183-2 requires. It lists what is linked into the image, including vendored code and the toolchain's libraries. After building with CMake, use the following command to generate the SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json`:
 
 ```sh
 scripts/build.py sbom EXP3HC     # one board
 scripts/build.py sbom            # every built board
 ```
 
-The command checks each SBOM before it counts as written. It must have every field that TR-03183-2 requires, and it must validate against the CycloneDX 1.7 schema with `cyclonedx` (cyclonedx-cli, which the devcontainer has). If either check fails, the SBOM is kept as `<image>.cdx.invalid.json` for you to inspect. A component with no known licence only gets a warning, since the SBOM can only report that gap. Outside the devcontainer, `--no-validate` skips the schema check, but the TR-03183-2 checks still run.
-
-The SBOM lists what is linked into the image, not everything the board could use. That covers the Duet3D libraries, the third-party libraries (including those vendored inside other repositories), and the toolchain's newlib, libgcc and libstdc++. Each component has its version, licences, copyright holders, supplier, source code link and, where they exist, CPE and purl identifiers for vulnerability matching. Its licences are TR-03183-2's distribution licences (the licences of its files, as CycloneDX's concluded licence) and original licences (that of its LICENSE file, as the declared licence). CycloneDX 1.6 can only hold one of these, so the SBOM is 1.7.
-
-[sbom/components.toml](sbom/components.toml) says which component each source file belongs to, who supplies it, and where to find its version. The command fails, naming the files, if linked code comes from a repository or toolchain library that no component covers. **If you vendor a new library inside an existing repository, add it to `components.toml` too**. Otherwise the SBOM attributes it to that repository.
-
-Set `SOURCE_DATE_EPOCH` (CI does) for a reproducible SBOM: the same build then gives the same file.
+[sbom/components.toml](sbom/components.toml) describes which component each file belongs to, who supplies it and where to find its version. **This file must be updated manually when adding a new library or vendored code.**
 
 ### Licences
 
-The licences and copyright holders in the SBOM aren't written by hand. [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit), which the devcontainer has, finds them in each file compiled into the images and in each component's licence file. What it found is committed in [sbom/licences.json](sbom/licences.json), one line per file, so `sbom` doesn't need ScanCode. After changing code or submodules, update that file and review its diff:
+Licences and copyright holders come from [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit), which scans the files compiled into each image. The results are committed in [sbom/licences.json](sbom/licences.json). After changing code or submodules, update it and review the diff:
 
 ```sh
-scripts/build.py licences --update   # scan every built board and write sbom/licences.json
-scripts/build.py licences EXP3HC     # check sbom/licences.json is up to date for one board (CI does this)
+scripts/build.py licences --update   # scan every built board and update sbom/licences.json
+scripts/build.py licences EXP3HC     # check it is up to date for one board (CI does this)
 ```
 
-Both fail if a file's licence isn't covered by the declared licence of its component (that of the component's LICENSE or COPYING file). That usually means third-party code is inside another component and needs a component of its own. If ScanCode has got a file's licence wrong, give the right one in `[files]` in `components.toml`, with a comment saying why. Some ScanCode results are never a file's licence, such as "see the LICENSE file" or a warranty disclaimer, and in a GPL component, "GPL" with no version. These are ignored.
-
-Scanning every board takes several minutes. Results are cached in `build/licence-scan.json` by file hash, so later runs only scan files that changed.
+If ScanCode got the licence wrong, correct it in `[files]` in `components.toml`, with a comment saying why. Results are cached in `build/licence-scan.json`, so only changed files are rescanned.
 
 ## Debugging
 
@@ -112,7 +104,7 @@ The **Build, Flash & Debug** launch configuration builds the Debug preset for th
 
 ## CI
 
-Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It generates and validates each image's SBOM and uploads it as the `sbom-<target>` artifact. It also type-checks the Python scripts with pyright. To run the comparison locally:
+Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It checks each image's licences, then generates and validates its SBOM and uploads it as the `sbom-<target>` artifact. It also type-checks the Python scripts with pyright. To run the comparison locally:
 
 ```sh
 scripts/compare_builds.py EXP3HC --build
