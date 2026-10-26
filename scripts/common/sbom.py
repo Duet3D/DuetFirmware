@@ -719,8 +719,6 @@ def component_entry(c: Component, files: set[Path], licence: Licensing, build: B
             pedigree['notes'] = c.notes
         entry['pedigree'] = pedigree
     pairs = bsi_properties(executable, None)
-    pairs.append(('duet3d:sbom:hash', 'none: compiled into the firmware image, so it has no file or hash of its own; '
-                                      "the image's are on the firmware component"))
     if repo:
         pairs.append(('duet3d:sbom:commit', repo.commit))
     if c.version is None and c.version_file is None and c.repository is None and (owner := vendored_in(c, manifest)):
@@ -832,7 +830,7 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
     """Errors and warnings for the fields BSI TR-03183-2 (version 2.1) requires, which the CycloneDX
     schema leaves optional. A missing licence is a warning: it is a gap in what is known about the
     code, which the SBOM can only report, not one in the SBOM. A component compiled into the image
-    has no filename or hash of its own, so needs neither, but must say so (duet3d:sbom:hash)."""
+    has no filename or hash of its own, so only the firmware needs them."""
     errors: list[str] = []
     warnings: list[str] = []
     metadata = cast(dict[str, object], bom.get('metadata', {}))
@@ -855,15 +853,14 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
         if not has_contact(c.get('manufacturer')):
             missing.append('creator with a URL or email address (manufacturer)')
         props = {cast(str, p['name']): cast(str, p['value']) for p in cast(list[dict[str, object]], c.get('properties', []))}
-        compiled_in = c is not firmware and 'duet3d:sbom:hash' in props
-        if not props.get('bsi:component:filename') and not compiled_in:
+        if not props.get('bsi:component:filename') and c is firmware:
             missing.append('bsi:component:filename')
         for name, allowed in BSI_VALUES.items():
             if props.get(name) not in allowed:
                 missing.append(f'{name} ({" or ".join(sorted(allowed))})')
         hashes = cast(list[dict[str, object]], c.get('hashes', []))
-        if not any(h.get('alg') == 'SHA-512' for h in hashes) and not compiled_in:
-            missing.append('SHA-512 hash, or a duet3d:sbom:hash property saying why there is none')
+        if not any(h.get('alg') == 'SHA-512' for h in hashes) and c is firmware:
+            missing.append('SHA-512 hash')
         if ref not in dependencies:
             missing.append('entry in dependencies')
         if missing:
