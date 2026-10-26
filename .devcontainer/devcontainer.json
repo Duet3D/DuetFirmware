@@ -38,6 +38,9 @@
 				"makefile.dryrunSwitches": ["--always-make", "--keep-going", "--print-directory", "-j1"],
 				"markdown.copyFiles.destination": {
 					"**/*.md": "/docs/images/${fileName}"
+				},
+				"json.schemaDownload.trustedDomains": {
+    				"http://cyclonedx.org/schema/": true
 				}
 			}
 		}
