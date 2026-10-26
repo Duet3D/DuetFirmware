@@ -755,6 +755,8 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
         depends[owner(c)].append(c.id)
 
     image = build.images[0]
+    hashes = [{'alg': 'SHA-512', 'content': sha512(image)},
+              {'alg': 'SHA-256', 'content': hashlib.sha256(image.read_bytes()).hexdigest()}]
     workspace = repository('.')
     # arm-none-eabi-gcc (Arm GNU Toolchain 15.2.Rel1 (Build arm-15.86)) 15.2.1 20251203
     tool = re.search(r'\((.*?) (\S+) \(Build', compiler_version(build.compiler))
@@ -768,17 +770,21 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
         'description': f'{build.project} firmware built from preset {build.preset}',
         # Duet3D distributes the image under the project's licence, which it assigned
         'licenses': licenses(licensings[project.id].declared or 'NOASSERTION', licensings[project.id].declared),
-        'hashes': [{'alg': 'SHA-512', 'content': sha512(image)},
-                   {'alg': 'SHA-256', 'content': hashlib.sha256(image.read_bytes()).hexdigest()}],
+        # Also here, where CycloneDX tools look for them; TR-03183-2 looks in the distribution reference
+        'hashes': hashes,
         'properties': properties(
             bsi_properties(True, image.name)
             + [('duet3d:sbom:preset', build.preset), ('duet3d:sbom:build-type', build.build_type),
                ('duet3d:sbom:workspace-commit', workspace.version)]
             + [('duet3d:sbom:other-image', f'{p.name} sha512:{sha512(p)}') for p in build.images[1:]]),
     }
+    # TR-03183-2's hash of the deployable component is on its distribution reference. Where the image
+    # will be published is not known when it is built, so the URL is its name, relative to the SBOM
+    # beside it.
+    firmware['externalReferences'] = [{'type': 'distribution', 'url': image.name, 'hashes': hashes}]
     if workspace.url:
-        firmware['externalReferences'] = ([{'type': 'vcs', 'url': workspace.url}]
-                                          + source_reference(workspace.url, workspace.commit))
+        firmware['externalReferences'] += ([{'type': 'vcs', 'url': workspace.url}]
+                                           + source_reference(workspace.url, workspace.commit))
 
     epoch = os.environ.get('SOURCE_DATE_EPOCH')
     timestamp = (datetime.datetime.fromtimestamp(int(epoch), datetime.UTC) if epoch
@@ -858,9 +864,11 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
         for name, allowed in BSI_VALUES.items():
             if props.get(name) not in allowed:
                 missing.append(f'{name} ({" or ".join(sorted(allowed))})')
-        hashes = cast(list[dict[str, object]], c.get('hashes', []))
+        references = cast(list[dict[str, object]], c.get('externalReferences', []))
+        hashes = [h for r in references if r.get('type') == 'distribution'
+                  for h in cast(list[dict[str, object]], r.get('hashes', []))]
         if not any(h.get('alg') == 'SHA-512' for h in hashes) and c is firmware:
-            missing.append('SHA-512 hash')
+            missing.append('SHA-512 hash on a distribution reference')
         if ref not in dependencies:
             missing.append('entry in dependencies')
         if missing:
