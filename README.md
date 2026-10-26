@@ -47,6 +47,8 @@ cmake --preset Duet3_MB6HC
 cmake --build --preset Duet3_MB6HC
 ```
 
+`-DDUET_DISASSEMBLY=ON` will also generate the disassembly for the target at `build/<preset>/<target>.lst`. This is enabled by default for `RepRapFirmware` and `Duet3Expansion`.
+
 In VS Code, the CMake Tools extension reads the presets: pick a board as the configure preset, then build.
 
 ![Configuring CMake](docs/images/cmake_configure.png)

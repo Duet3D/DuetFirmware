@@ -51,14 +51,16 @@
             "name": "RepRapFirmware",
             "hidden": true,
             "cacheVariables": {
-                "DUET_PROJECT": "RepRapFirmware"
+                "DUET_PROJECT": "RepRapFirmware",
+                "DUET_DISASSEMBLY": "ON"
             }
         },
         {
             "name": "Duet3Expansion",
             "hidden": true,
             "cacheVariables": {
-                "DUET_PROJECT": "Duet3Expansion"
+                "DUET_PROJECT": "Duet3Expansion",
+                "DUET_DISASSEMBLY": "ON"
             }
         },
         {

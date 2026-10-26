@@ -21,6 +21,7 @@ set(CMAKE_CXX_COMPILER "${CROSS_COMPILE}g++")
 set(CMAKE_ASM_COMPILER "${CROSS_COMPILE}gcc")
 set(CMAKE_OBJCOPY      "${CROSS_COMPILE}objcopy" CACHE FILEPATH "objcopy for the cross toolchain")
 set(CMAKE_SIZE         "${CROSS_COMPILE}size"    CACHE FILEPATH "size for the cross toolchain")
+set(CMAKE_OBJDUMP      "${CROSS_COMPILE}objdump" CACHE FILEPATH "objdump for the cross toolchain")
 
 # There is no C library to link a test executable against without a linker script, so the
 # compiler checks stop at a static library.
