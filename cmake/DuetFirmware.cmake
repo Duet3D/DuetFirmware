@@ -2,6 +2,12 @@
 
 include_guard(GLOBAL)
 
+# Run by duet_firmware_images to write an image's disassembly
+set(_duet_disassemble_script "${CMAKE_CURRENT_LIST_DIR}/../scripts/disassemble.py")
+if(DUET_DISASSEMBLY)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+endif()
+
 # CrcAppender stamps a CRC on a firmware image (and can append a filesystem image to it). It is a
 # host tool shipped with RepRapFirmware, taken from PATH if it is there.
 string(TOLOWER "${CMAKE_HOST_SYSTEM_NAME}" _duet_host_os)
@@ -92,7 +98,8 @@ endfunction()
 #
 # After linking <target>, write the flashable images next to its .elf: <name>.bin, with a CRC
 # appended if CRC is given (after the files in <dir>, embedded as a filesystem image, if FILES is),
-# and <name>.hex if HEX is given. Then print the image's size.
+# and <name>.hex if HEX is given, and its disassembly <name>.lst if DUET_DISASSEMBLY is on. Then print
+# the image's size.
 function(duet_firmware_images TARGET)
     cmake_parse_arguments(PARSE_ARGV 1 ARG "CRC;HEX" "FILES" "")
     if(ARG_UNPARSED_ARGUMENTS)
@@ -108,6 +115,12 @@ function(duet_firmware_images TARGET)
     if(ARG_HEX)
         list(APPEND _commands COMMAND "${CMAKE_OBJCOPY}" -O ihex "${_elf}" "${_base}.hex")
         list(APPEND _images "${_base}.hex")
+    endif()
+    if(DUET_DISASSEMBLY)
+        # With the source interleaved in Debug builds, which have the line information for it
+        list(APPEND _commands COMMAND "${Python3_EXECUTABLE}" "${_duet_disassemble_script}"
+            "${CMAKE_OBJDUMP}" "${_elf}" "${_base}.lst")
+        list(APPEND _images "${_base}.lst")
     endif()
     if(ARG_CRC)
         list(APPEND _commands COMMAND "${CRC_APPENDER}" "${_base}.bin" ${ARG_FILES})
