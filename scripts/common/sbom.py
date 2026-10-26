@@ -811,8 +811,8 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
         'components': [component_entry(c, assigned[c.id], licensings[c.id], build, manifest, licences)
                        for c in present],
         'dependencies': [{'ref': ref, 'dependsOn': refs} for ref, refs in depends.items()],
-        # Every file in the image belongs to a component, so the list is complete
-        'compositions': [{'aggregate': 'complete', 'assemblies': ['firmware'], 'dependencies': ['firmware']}],
+        # Every file in the image belongs to a component, so each component's dependencies are complete
+        'compositions': [{'aggregate': 'complete', 'assemblies': ['firmware'], 'dependencies': list(depends)}],
     }
     # The same build gives the same serial number, as it does the same SBOM
     content = json.dumps(bom, sort_keys=True).encode()
@@ -853,6 +853,10 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
     if not has_contact(metadata.get('manufacturer')):
         errors.append('the SBOM has no creator with a URL or email address (metadata.manufacturer)')
     dependencies = {cast(str, d.get('ref')) for d in cast(list[dict[str, object]], bom.get('dependencies', []))}
+    # The completeness of each component's dependencies is what a composition says of it
+    stated = {ref for composition in cast(list[dict[str, object]], bom.get('compositions', []))
+              if composition.get('aggregate') in ('complete', 'incomplete', 'unknown')
+              for ref in cast(list[str], composition.get('dependencies', []))}
     for c in components:
         ref = cast(str, c.get('bom-ref', c.get('name', '?')))
         missing = [field for field in ('name', 'version') if not c.get(field)]
@@ -871,6 +875,8 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
             missing.append('SHA-512 hash on a distribution reference')
         if ref not in dependencies:
             missing.append('entry in dependencies')
+        if ref not in stated:
+            missing.append('composition saying whether its dependencies are complete')
         if missing:
             errors.append(f'{ref} has no ' + ', '.join(missing))
         if not c.get('licenses'):
