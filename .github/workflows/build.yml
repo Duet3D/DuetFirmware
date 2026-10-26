@@ -101,10 +101,12 @@ jobs:
 
       # The SBOM gives Duet3D repositories git describe's version, which needs their history and
       # tags. The checkout's clones are shallow, so fetch the commits and tags, but not the trees and
-      # files, which are much bigger; --unshallow fails on a clone that is not shallow.
+      # files, which are much bigger; --unshallow fails on a clone that is not shallow. Each
+      # repository is fetched on its own, as recursing would fetch every submodule commit in the
+      # history, some of which are no longer on their remotes.
       - name: Fetch history and tags for git describe
         run: |
-          fetch='if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow --filter=tree:0 --tags; else git fetch -q --tags; fi'
+          fetch='if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --no-recurse-submodules --unshallow --filter=tree:0 --tags; else git fetch -q --no-recurse-submodules --tags; fi'
           sh -c "$fetch"
           git submodule foreach -q --recursive "$fetch"
 
