@@ -16,6 +16,7 @@ RUN apt-get update \
         xz-utils \
         bear \
         ccache \
+        cmake-curses-gui \
         clang-tidy \
         python3 \
         pipx \
