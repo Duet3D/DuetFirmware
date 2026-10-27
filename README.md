@@ -80,7 +80,7 @@ The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run 
 
 ## Debugging
 
-The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. **Debug Only** attaches without rebuilding.
+The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. **Debug Only** attaches without rebuilding. See [docs/debugging.md](docs/debugging.md) to start a GDB server for your probe.
 
 ## CI
 
