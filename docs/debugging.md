@@ -2,7 +2,7 @@
 
 The **Build, Flash & Debug** and **Debug Only** launch configurations connect to a GDB server. You start that server yourself, normally on the host outside the devcontainer, because that is where the probe is plugged in. The launch configurations ask for the server's address, which defaults to `host.docker.internal:2331`. The commands below all listen on port 2331, so the default works for each of them.
 
-The launch configurations send `monitor reset` and `monitor halt`, which J-Link, OpenOCD and pyOCD all accept.
+The launch configurations send `monitor reset` and `monitor halt`, which J-Link, OpenOCD and pyOCD all accept. When a session ends, the **Restart Firmware** task reconnects, sends `monitor reset`, then `monitor go` (J-Link, pyOCD) and `monitor resume` (OpenOCD) to let the board run, and detaches. The server rejects whichever of the two it does not know.
 
 ## Accepting connections from the devcontainer
 

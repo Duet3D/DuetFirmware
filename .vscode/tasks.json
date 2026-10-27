@@ -15,6 +15,30 @@
             "hide": true
         },
         {
+            // Run when a debug session ends, which leaves the board halted: reset it and let it run
+            "label": "Restart Firmware",
+            "type": "process",
+            "command": "arm-none-eabi-gdb",
+            "args": [
+                // Run the commands below in order and exit, carrying on past any that fail
+                "-batch",
+                // Connect to the GDB server the debug session used, which halts the target
+                "-ex", "target extended-remote ${input:gdbServer}",
+                // Reset the MCU; J-Link leaves it halted afterwards, OpenOCD lets it run
+                "-ex", "monitor reset",
+                // Let it run on J-Link and pyOCD; OpenOCD rejects this
+                "-ex", "monitor go",
+                // Let it run on OpenOCD; J-Link rejects this
+                "-ex", "monitor resume",
+                // Disconnect, leaving the target running
+                "-ex", "detach"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": [],
+            "hide": true
+        },
+        {
             // Upload the built firmware to a main board and update it and the boards connected to it (see scripts/deploy.py)
             "label": "Deploy Release Firmware",
             "type": "process",
@@ -38,6 +62,12 @@
             "type": "command",
             "command": "extension.commandvariable.remember",
             "args": { "key": "board" }
+        },
+        {
+            "id": "gdbServer",
+            "type": "command",
+            "command": "extension.commandvariable.remember",
+            "args": { "key": "gdbServer" }
         },
         {
             "id": "duetHost",

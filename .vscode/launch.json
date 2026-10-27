@@ -12,6 +12,7 @@
             "miDebuggerServerAddress": "${input:gdbServer}",
             "preLaunchTask": "Build Debug Firmware",
             "launchCompleteCommand": "exec-continue",
+            "postDebugTask": "Restart Firmware",
             "setupCommands": [
                 {
                     "text": "-enable-pretty-printing",
@@ -40,6 +41,7 @@
             "miDebuggerPath": "arm-none-eabi-gdb",
             "miDebuggerServerAddress": "${input:gdbServer}",
             "launchCompleteCommand": "None",
+            "postDebugTask": "Restart Firmware",
             "setupCommands": [
                 {
                     "text": "-enable-pretty-printing",
@@ -83,10 +85,15 @@
             }
         },
         {
+            // Remembered for the "Restart Firmware" task, which reconnects to it when the session ends
             "id": "gdbServer",
-            "type": "promptString",
-            "description": "GDB server host:port (use host.docker.internal for a server running on the host outside the devcontainer)",
-            "default": "host.docker.internal:2331"
+            "type": "command",
+            "command": "extension.commandvariable.promptStringRemember",
+            "args": {
+                "key": "gdbServer",
+                "description": "GDB server host:port (use host.docker.internal for a server running on the host outside the devcontainer)",
+                "default": "host.docker.internal:2331"
+            }
         },
         {
             "id": "deployArgs",
