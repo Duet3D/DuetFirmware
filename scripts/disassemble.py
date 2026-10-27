@@ -8,8 +8,10 @@ order, a line with the label is put before the target instruction, and the branc
 in place of the offset. The addresses are kept, to match those in software reset data.
 
     scripts/disassemble.py <objdump> <image>.elf <image>.lst
+    scripts/disassemble.py <objdump> <image>.elf <image>.lst --no-labels    objdump's output as it is
 
-The build runs this after linking when it is configured with -DDUET_DISASSEMBLY=ON.
+The build runs this after linking when it is configured with -DDUET_DISASSEMBLY=ON, without the
+labels if also with -DDUET_DISASSEMBLY_LABELS=OFF.
 """
 
 from __future__ import annotations
@@ -72,6 +74,7 @@ def main() -> int:
     parser.add_argument('objdump', help="the cross toolchain's objdump")
     parser.add_argument('elf', type=Path, help='the firmware image')
     parser.add_argument('output', type=Path, help='the disassembly to write')
+    parser.add_argument('--no-labels', action='store_true', help='do not label the branch targets')
     args = parser.parse_args()
 
     command = [args.objdump, '--disassemble', '--source', '--demangle', str(args.elf)]
@@ -79,7 +82,7 @@ def main() -> int:
             args.output.open('w') as out:
         assert objdump.stdout is not None
         for name, body in functions(objdump.stdout):
-            if name is None:
+            if name is None or args.no_labels:
                 out.writelines(body)
             else:
                 label(name, body, out)

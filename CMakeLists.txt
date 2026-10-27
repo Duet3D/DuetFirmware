@@ -30,6 +30,7 @@ if(DUET_CCACHE AND CCACHE)
 endif()
 option(DUET_RTL_DUMPS "Write the libraries' RTL (-fdump-rtl-expand), for call graph and stack analysis" OFF)
 option(DUET_DISASSEMBLY "Write each image's disassembly (<name>.lst), for interpreting software reset data" OFF)
+option(DUET_DISASSEMBLY_LABELS "Label the branch targets within functions in the disassembly" ON)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug" FORCE)
