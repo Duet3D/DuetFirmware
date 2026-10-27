@@ -30,7 +30,7 @@
             ]
         },
         {
-            // Debugs the board's last "Build, Flash & Debug" build, which links the image this uses
+            // Debugs the image already built in the board's Debug build tree.
             "name": "Debug Only",
             "type": "cppdbg",
             "request": "launch",

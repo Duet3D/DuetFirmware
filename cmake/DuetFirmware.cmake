@@ -99,7 +99,8 @@ endfunction()
 # After linking <target>, write the flashable images next to its .elf: <name>.bin, with a CRC
 # appended if CRC is given (after the files in <dir>, embedded as a filesystem image, if FILES is),
 # and <name>.hex if HEX is given, and its disassembly <name>.lst if DUET_DISASSEMBLY is on. Then print
-# the image's size.
+# the image's size. Also link them as vscode/firmware.elf and vscode/firmware.bin in the build tree,
+# the fixed paths the VS Code launch configurations debug and flash whichever board it builds.
 function(duet_firmware_images TARGET)
     cmake_parse_arguments(PARSE_ARGV 1 ARG "CRC;HEX" "FILES" "")
     if(ARG_UNPARSED_ARGUMENTS)
@@ -110,6 +111,11 @@ function(duet_firmware_images TARGET)
     get_target_property(_dir ${TARGET} RUNTIME_OUTPUT_DIRECTORY)
     get_target_property(_name ${TARGET} OUTPUT_NAME)
     set(_base "${_dir}/${_name}")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/vscode")
+    foreach(_ext elf bin)
+        file(RELATIVE_PATH _target "${CMAKE_BINARY_DIR}/vscode" "${_base}.${_ext}")
+        file(CREATE_LINK "${_target}" "${CMAKE_BINARY_DIR}/vscode/firmware.${_ext}" SYMBOLIC)
+    endforeach()
     set(_commands COMMAND "${CMAKE_OBJCOPY}" -O binary "${_elf}" "${_base}.bin")
     set(_images "${_base}.bin")
     if(ARG_HEX)
