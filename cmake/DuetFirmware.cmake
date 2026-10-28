@@ -82,6 +82,33 @@ function(duet_firmware_executable TARGET)
         LINKER:--fatal-warnings)
 endfunction()
 
+# Link order for all boards. DUET_LIBRARIES defines which libraries to link. See duet_link_libraries()
+set(DUET_LINK_ORDER
+    LibMbedTls LibTinyusb CANlib CoreN2G RRFLibraries FreeRTOS Qfplib WiFiSocketServerRTOS)
+
+# duet_link_libraries(<target> [<library>...])
+#
+# Link <target> against the board's libraries (DUET_LIBRARIES) in DUET_LINK_ORDER, followed by the
+# toolchain <library>s. As a group, so that each archive appears once on the command line although
+# they call each other. Header-only libraries (WiFiSocketServerRTOS) add nothing to the link line,
+# only their include directories.
+function(duet_link_libraries TARGET)
+    foreach(_lib IN LISTS DUET_LIBRARIES)
+        if(NOT _lib IN_LIST DUET_LINK_ORDER)
+            message(FATAL_ERROR "duet_link_libraries: ${_lib} is not in DUET_LINK_ORDER")
+        endif()
+    endforeach()
+    set(_group)
+    foreach(_lib IN LISTS DUET_LINK_ORDER)
+        if(_lib IN_LIST DUET_LIBRARIES)
+            list(APPEND _group Duet::${_lib})
+        endif()
+    endforeach()
+    list(APPEND _group ${ARGN})
+    list(JOIN _group "," _group)
+    target_link_libraries(${TARGET} PRIVATE "$<LINK_GROUP:RESCAN,${_group}>")
+endfunction()
+
 # duet_build_date(<target> <source>)
 #
 # Recompile <source>, which holds the build date, on every build of <target>.
