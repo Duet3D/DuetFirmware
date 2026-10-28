@@ -25,7 +25,9 @@
 				"ms-python.python",
 				"ms-python.autopep8",
 				"ms-python.pylint",
-				"rioj7.command-variable"
+				"rioj7.command-variable",
+				"aaron-bond.better-comments",
+				"everbright-it.sbomlens"
 			],
 			"settings": {
 				"C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",

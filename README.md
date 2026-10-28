@@ -39,7 +39,7 @@ https://code.visualstudio.com/download
 
 The devcontainer has everything needed to build: the ARM GNU toolchain, CMake, ccache, Python and pyright. CI builds in the same image.
 
-In VS Code, install the Dev Containers extension and run **Dev Containers: Reopen in Container**.
+In VS Code, install the [Remote Development](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.vscode-remote-extensionpack) extension and run **Dev Containers: Reopen in Container**.
 
 ### 4. Build
 
@@ -103,3 +103,38 @@ Every push builds each target with both make and CMake and checks that the two b
 ```sh
 scripts/compare_builds.py EXP3HC --build
 ```
+
+## Quality of Life Recommendations
+
+The following are not mandatory but are settings, configs, extensions, etc that we have found to be useful in interacting with the code. Many of these recommentations apply to code beyond this project.
+
+### Git config
+
+This repo uses [git submodules](https://git-scm.com/book/en/v2/Git-Tools-Submodules). The following config options can improve the developer experience. The commands can be run outside of the devcontainer on your host machine if you want them to persist for other projects and across container rebuilds.
+
+```sh
+# Refuse to push if a submodule commit referenced by the superproject hasn't been pushed to its remote
+git config --global push.recurseSubmodules check
+# Automatically set the upstream on the first push of a new branch (no need for `git push -u origin <branch>`)
+git config --global push.autoSetupRemote true
+# Make commands like checkout, switch, pull and reset also update submodules to match the superproject
+git config --global submodule.recurse true
+# Fetch submodule commits when the superproject fetches a commit that references new submodule commits
+git config --global fetch.recurseSubmodules on-demand
+# Show a summary of submodule commit changes in `git status`
+git config --global status.submoduleSummary true
+# Show submodule changes in `git diff` as a list of commits instead of just the changed hash
+git config --global diff.submodule log
+```
+
+### Useful VSCode extensions
+
+- Git Graph
+    - Very useful for visualising the commit history, checking out branches/commits, merging branches, cherry-picking, stashing, etc.
+    - Multiple variants that largely exist because of licencing reasons with the original. They are largely the same but with some feature differences. Choose whichever you prefer the visual style of or has the features you like
+        - [mhutchie.git-graph](https://marketplace.visualstudio.com/items?itemName=mhutchie.git-graph)
+        - [neophack.git-graph-rs](https://marketplace.visualstudio.com/items?itemName=neophack.git-graph-rs)
+        - [the0807.git-graph-plus](https://marketplace.visualstudio.com/items?itemName=the0807.git-graph-plus)
+        - ...
+- [Gitlens](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens) (eamodio.gitlens)
+    - Provides useful tools for comparing branches, seeing file/line history, and much more
