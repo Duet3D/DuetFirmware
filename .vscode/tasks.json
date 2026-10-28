@@ -64,6 +64,15 @@
             "args": ["submodule", "update", "--remote", "--merge"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
+        },
+        {
+            // Check out each submodule's tracked branch (see .gitmodules), so changes made there are committed to a branch
+            "label": "Checkout Submodule Branches",
+            "type": "process",
+            "command": "git",
+            "args": ["submodule", "foreach", "git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ],
     "inputs": [

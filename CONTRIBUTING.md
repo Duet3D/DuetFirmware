@@ -2,7 +2,7 @@
 
 ## Branches
 
-`3.7-dev` is the main branch. Never commit to it directly; work on a short-lived branch and merge through a PR.
+`<version>-dev` is the main branch for the matching RepRapFirmware/Duet3Expansion version (ie `3.7-dev`). Never commit to it directly; work on a short-lived branch and merge through a PR.
 
 Name branches `<type>/<short-description>`, lowercase and hyphenated, using the same types as commits:
 
@@ -46,10 +46,13 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 The firmware projects and libraries in `src/` and `lib/` are submodules, each tracking the branch set in [.gitmodules](.gitmodules). This repo only records which commit of each submodule to use.
 
 - Change submodule code in its own repository first: branch, commit and open a PR there.
+- Submodules check out at a detached `HEAD`, where commits are easily lost. Before editing one, switch it to its tracked branch with the **Checkout Submodule Branches** task (`git submodule foreach 'git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)'`).
+- Make a feature branch in the submodule you are changing as per [Branches](#branches)
 - Push submodule commits **before** pushing the superproject commit that points at them, otherwise other people can't check it out. `git config push.recurseSubmodules check` (see the [README](README.md#git-config)) enforces this.
 - Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch.
 - Check `git status` / `git diff` before committing so you don't commit an accidental submodule change.
 - After pulling, run `git submodule update --init --recursive` (or set `submodule.recurse true`).
+- Update submodules to their tracked branches with the **Update Submodules** task (`git submodule update --remote --merge`), which merges into local work rather than discarding it. This will also any changes to the tracked branches into your feature branch. Commit the new pointers.
 
 ## Pull requests
 
