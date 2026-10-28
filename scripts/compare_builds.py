@@ -356,10 +356,7 @@ def build(b: Board, options: Options, env: dict[str, str]) -> bool:
     jobs = ['-j', str(options.jobs or os.cpu_count() or 1)]
     debug = ['DEBUG=1'] if options.debug else []
     preset = b.variant(options.debug)
-    ok = True
-    if options.clean:
-        ok = run(['make', f'clean-{b.preset}'], env)
-    ok = ok and run(['make', *jobs, b.preset, *debug], env)
+    ok = run(['make', *jobs, b.preset, *debug], env)
     cmake = ['cmake', '--build', '--preset', preset, '--parallel', jobs[1]]
     if options.clean:
         cmake.append('--clean-first')
@@ -383,7 +380,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     add_board_arguments(parser)
     parser.add_argument('-d', '--debug', action='store_true', help='compare the Debug builds')
     parser.add_argument('-b', '--build', action='store_true', help='build the boards with make and CMake first')
-    parser.add_argument('-c', '--clean', action='store_true', help='with --build, clean each build first')
+    parser.add_argument('-c', '--clean', action='store_true', help='with --build, clean first (make clean-all, then CMake --clean-first for each board)')
     parser.add_argument('-j', '--jobs', type=int, help='with --build, parallel jobs (default: all cores)')
     parser.add_argument('-k', '--keep-going', action='store_true',
                         help='with --build, carry on with the other boards after a failure')
@@ -412,6 +409,9 @@ def main() -> int:
     if options.build:
         env = os.environ | {'SOURCE_DATE_EPOCH': source_date_epoch()}
         print(f'Building with SOURCE_DATE_EPOCH={env["SOURCE_DATE_EPOCH"]}')
+        # clean-<config> leaves the libraries built, so make cleans everything once rather than per board
+        if options.clean and not run(['make', 'clean-all'], env):
+            sys.exit('make clean-all failed')
         for b in selected:
             if failed and not options.keep_going:
                 break

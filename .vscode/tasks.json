@@ -2,17 +2,40 @@
     "version": "2.0.0",
     "tasks": [
         {
-            // Run by "Build, Flash & Debug" for the board picked there. The launch configurations need the image's
-            // path before it is built, but its name depends on the board (e.g. Duet3Mini5plus builds
-            // Duet3Firmware_Mini5plus), so it is also linked to a fixed name in the build tree's vscode directory
+            // Run by "Build, Flash & Debug" for the board picked there. Configuring links the image to the fixed
+            // names in the build tree's vscode directory that the launch configurations use
             "label": "Build Debug Firmware",
             "type": "shell",
-            "command": "cmake --preset ${input:board}-debug && cmake --build --preset ${input:board}-debug && mkdir -p build/${input:board}-debug/vscode && cd build/${input:board}-debug/vscode && for ext in elf bin; do ln -sf ../Duet3Firmware_*.$ext firmware.$ext; done",
+            "command": "cmake --preset ${input:board}-debug && cmake --build --preset ${input:board}-debug",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": {
                 "base": "$gcc",
                 "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:board}-debug"]
             },
+            "hide": true
+        },
+        {
+            // Run when a debug session ends, which leaves the board halted: reset it and let it run
+            "label": "Restart Firmware",
+            "type": "process",
+            "command": "arm-none-eabi-gdb",
+            "args": [
+                // Run the commands below in order and exit, carrying on past any that fail
+                "-batch",
+                // Connect to the GDB server the debug session used, which halts the target
+                "-ex", "target extended-remote ${input:gdbServer}",
+                // Reset the MCU; J-Link leaves it halted afterwards, OpenOCD lets it run
+                "-ex", "monitor reset",
+                // Let it run on J-Link and pyOCD; OpenOCD rejects this
+                "-ex", "monitor go",
+                // Let it run on OpenOCD; J-Link rejects this
+                "-ex", "monitor resume",
+                // Disconnect, leaving the target running
+                "-ex", "detach"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": [],
             "hide": true
         },
         {
@@ -39,6 +62,12 @@
             "type": "command",
             "command": "extension.commandvariable.remember",
             "args": { "key": "board" }
+        },
+        {
+            "id": "gdbServer",
+            "type": "command",
+            "command": "extension.commandvariable.remember",
+            "args": { "key": "gdbServer" }
         },
         {
             "id": "duetHost",
