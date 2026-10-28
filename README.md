@@ -21,13 +21,27 @@ git clone --recurse-submodules git@github.com:Duet3D/DuetFirmware.git
 
 For an existing clone, run `git submodule update --init --recursive`.
 
-### 2. Open the devcontainer
+### 2. Install prerequisities
+
+#### 2.1 Install Docker
+
+| Operating System | Method |
+| - | - |
+| Windows | https://docs.docker.com/desktop/setup/install/windows-install/ |
+| Linux | https://docs.docker.com/engine/install/ |
+| MacOS | https://docs.docker.com/desktop/setup/install/mac-install/ |
+
+#### 2.2 Install VSCode
+
+https://code.visualstudio.com/download
+
+### 3. Open the devcontainer
 
 The devcontainer has everything needed to build: the ARM GNU toolchain, CMake, ccache, Python and pyright. CI builds in the same image.
 
 In VS Code, install the Dev Containers extension and run **Dev Containers: Reopen in Container**.
 
-### 3. Build
+### 4. Build
 
 Each board is a CMake preset, and its build tree is `build/<preset>/`. The easiest way to build is the wrapper script:
 
