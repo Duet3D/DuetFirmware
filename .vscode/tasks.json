@@ -54,6 +54,16 @@
             "args": ["scripts/deploy.py", "${input:duetHost}", "--password", "${input:duetPassword}", "--debug"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
+        },
+        {
+            // Pull each submodule's tracked branch (see .gitmodules) and merge it into the branch checked out there.
+            // A submodule on a detached HEAD stays detached
+            "label": "Update Submodules",
+            "type": "process",
+            "command": "git",
+            "args": ["submodule", "update", "--remote", "--merge"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ],
     "inputs": [

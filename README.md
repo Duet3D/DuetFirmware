@@ -110,7 +110,7 @@ The following are not mandatory but are settings, configs, extensions, etc that 
 
 ### Git config
 
-This repo uses [git submodules](https://git-scm.com/book/en/v2/Git-Tools-Submodules). The following config options can improve the developer experience. The commands can be run outside of the devcontainer on your host machine if you want them to persist for other projects and across container rebuilds.
+This repo uses [git submodules](https://git-scm.com/book/en/v2/Git-Tools-Submodules). The following config options can improve the developer experience. The commands can be run outside of the devcontainer on your host machine if you want them to persist for other projects and across container rebuilds, or remove the `--global` just to set the options for this repo.
 
 ```sh
 # Refuse to push if a submodule commit referenced by the superproject hasn't been pushed to its remote
