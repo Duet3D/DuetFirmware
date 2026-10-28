@@ -1,8 +1,10 @@
 # DuetFirmware: the Duet3D firmware projects - RepRapFirmware, Duet3Expansion, Duet3Bootloader and
 # DuetIAP - and the libraries they share.
 #
-# A build tree builds one board, DUET_BOARD of the project DUET_PROJECT. Each board has a preset
-# (cmake --list-presets), which picks them and the MCU's toolchain file from cmake/toolchains:
+# A build tree builds the project DUET_PROJECT for one hardware board, DUET_BOARD. Each build has a
+# preset (cmake --list-presets), which picks them, the MCU's toolchain file from cmake/toolchains,
+# and the cache variables that select a variant of the board, which the project's Boards.cmake
+# declares (such as RRF_CAN0 or IAP_SBC):
 #     cmake --preset EXP3HC
 #     cmake --build --preset EXP3HC
 # or, for one or more boards or a whole project, scripts/build.py build EXP3HC
