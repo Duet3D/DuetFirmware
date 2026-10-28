@@ -138,3 +138,7 @@ git config --global diff.submodule log
         - ...
 - [Gitlens](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens) (eamodio.gitlens)
     - Provides useful tools for comparing branches, seeing file/line history, and much more
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit, submodule and PR conventions.
