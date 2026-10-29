@@ -43,15 +43,15 @@ In VS Code, install the [Remote Development](https://marketplace.visualstudio.co
 
 ### 4. Build
 
-Each board is a CMake preset, and its build tree is `build/<preset>/`. The easiest way to build is the wrapper script:
+Each board is a CMake preset, and its build tree is `build/<preset>/`. The easiest way to build is with the wrapper scripts (each takes `--help`):
 
 ```sh
-scripts/build.py --help                    # show all commands and arguments
-scripts/build.py list                      # list the boards, by project
-scripts/build.py build EXP3HC              # build one board
-scripts/build.py build -p rrf              # build every board in a project (rrf, d3e, bootloader, iap)
-scripts/build.py build --all --debug       # build every board as Debug
-scripts/build.py size                      # show the memory each built board uses
+scripts/boards.py                          # list the boards, by project
+scripts/build.py EXP3HC                    # build one board
+scripts/build.py -p rrf                    # build every board in a project (rrf, d3e, bootloader, iap)
+scripts/build.py --all --debug             # build every board as Debug
+scripts/size.py                            # show the memory each built board uses
+scripts/clean.py EXP3HC                    # clean a board's build trees (--purge deletes them)
 ```
 
 Or call CMake directly. Add `-debug` to a preset name for the Debug variant:

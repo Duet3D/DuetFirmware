@@ -3,7 +3,7 @@
 include_guard(GLOBAL)
 
 # Run by duet_firmware_images to write an image's disassembly
-set(_duet_disassemble_script "${CMAKE_CURRENT_LIST_DIR}/../scripts/disassemble.py")
+set(_duet_disassemble_script "${CMAKE_CURRENT_LIST_DIR}/disassemble.py")
 if(DUET_DISASSEMBLY)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()

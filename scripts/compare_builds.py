@@ -14,7 +14,7 @@ whose size or contents differ, the symbols whose size differs and the strings on
     scripts/compare_builds.py --debug EXP3HC        the Debug builds (make DEBUG=1, the -debug presets)
     scripts/compare_builds.py EXP3HC --limit 50     list up to 50 of the symbols and strings that differ
 
-Boards are named as CMake presets (see "scripts/build.py list"), which are also the root Makefile's targets;
+Boards are named as CMake presets (see "scripts/boards.py"), which are also the root Makefile's targets;
 projects in full or as rrf, d3e, bootloader or iap.
 Some boards embed the build date and time, so their images only match when both builds compile those
 files with the same SOURCE_DATE_EPOCH; --build sets it to the time of the HEAD commit unless it is
