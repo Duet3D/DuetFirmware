@@ -15,6 +15,19 @@
             "hide": true
         },
         {
+            // Run by "Flash & Debug Bootloader" for the bootloader picked there
+            "label": "Build & Flash Debug Bootloader",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/flash_bootloader.py", "${input:bootloader}", "--debug", "--build", "--server", "${input:gdbServer}"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:bootloader}-debug"]
+            },
+            "hide": true
+        },
+        {
             // Run when a debug session ends, which leaves the board halted: reset it and let it run
             "label": "Restart Firmware",
             "type": "process",
@@ -24,12 +37,9 @@
                 "-batch",
                 // Connect to the GDB server the debug session used, which halts the target
                 "-ex", "target extended-remote ${input:gdbServer}",
-                // Reset the MCU; J-Link leaves it halted afterwards, OpenOCD lets it run
-                "-ex", "monitor reset",
-                // Let it run on J-Link and pyOCD; OpenOCD rejects this
-                "-ex", "monitor go",
-                // Let it run on OpenOCD; J-Link rejects this
-                "-ex", "monitor resume",
+                // Reset the MCU and let it run, with the commands for that GDB server
+                "-ex", "source ${workspaceFolder}/.vscode/gdb/${input:gdbServerType}.gdb",
+                "-ex", "duet-reset-run",
                 // Disconnect, leaving the target running
                 "-ex", "detach"
             ],
@@ -65,6 +75,15 @@
             "problemMatcher": []
         },
         {
+            // Flash a bootloader over SWD through OpenOCD's GDB server (see scripts/flash_bootloader.py)
+            "label": "Flash Bootloader (SWD)",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/flash_bootloader.py", "${input:bootloaderPick}", "--server", "${input:gdbServerPrompt}", "--build"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             // Pull each submodule's tracked branch (see .gitmodules) and merge it into the branch checked out there.
             // A submodule on a detached HEAD stays detached
             "label": "Update Submodules",
@@ -96,6 +115,49 @@
             "type": "command",
             "command": "extension.commandvariable.remember",
             "args": { "key": "gdbServer" }
+        },
+        {
+            // The GDB server the debug session used, which launch.json remembers
+            "id": "gdbServerType",
+            "type": "command",
+            "command": "extension.commandvariable.remember",
+            "args": { "key": "gdbServerType" }
+        },
+        {
+            "id": "bootloader",
+            "type": "command",
+            "command": "extension.commandvariable.remember",
+            "args": { "key": "bootloader" }
+        },
+        {
+            // The bootloaders are the Duet3Bootloader presets in CMakePresets.json, less the main boards' CAN IAPs, as in
+            // launch.json and scripts/flash_bootloader.py. Shares its remembered pick with launch.json's bootloader input
+            "id": "bootloaderPick",
+            "type": "command",
+            "command": "extension.commandvariable.pickStringRemember",
+            "args": {
+                "description": "Bootloader to flash",
+                "key": "bootloader",
+                "addLabelToTop": "${remember:bootloader}",
+                "fileName": "${workspaceFolder}/CMakePresets.json",
+                "fileFormat": "json",
+                "jsonOption": {
+                    "label": "content.configurePresets.filter(p => !p.hidden && !p.name.endsWith('-debug') && p.inherits[0] === 'Duet3Bootloader' && !p.displayName.includes('CAN IAP'))[__itemIdx__].name",
+                    "description": "content.configurePresets.filter(p => !p.hidden && !p.name.endsWith('-debug') && p.inherits[0] === 'Duet3Bootloader' && !p.displayName.includes('CAN IAP'))[__itemIdx__].displayName",
+                    "value": "content.configurePresets.filter(p => !p.hidden && !p.name.endsWith('-debug') && p.inherits[0] === 'Duet3Bootloader' && !p.displayName.includes('CAN IAP'))[__itemIdx__].name"
+                }
+            }
+        },
+        {
+            // Shares its remembered value with the debug launch configurations' gdbServer input
+            "id": "gdbServerPrompt",
+            "type": "command",
+            "command": "extension.commandvariable.promptStringRemember",
+            "args": {
+                "key": "gdbServer",
+                "description": "GDB server host:port (use host.docker.internal for a server running on the host outside the devcontainer)",
+                "default": "host.docker.internal:2331"
+            }
         },
         {
             "id": "duetHost",

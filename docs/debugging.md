@@ -1,8 +1,10 @@
 # Starting a GDB server
 
-The **Build, Flash & Debug** and **Debug Only** launch configurations connect to a GDB server. You start that server yourself, normally on the host outside the devcontainer, because that is where the probe is plugged in. The launch configurations ask for the server's address, which defaults to `host.docker.internal:2331`. The commands below all listen on port 2331, so the default works for each of them.
+The **Build, Flash & Debug** and **Debug Only** launch configurations connect to a GDB server through the [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) extension. You start that server yourself, normally on the host outside the devcontainer, because that is where the probe is plugged in. The launch configurations ask for the server's address, which defaults to `host.docker.internal:2331`, and which server it is: `jlink`, `openocd` or `pyocd`. The commands below all listen on port 2331, so the default works for each of them.
 
-The launch configurations send `monitor reset` and `monitor halt`, which J-Link, OpenOCD and pyOCD all accept. When a session ends, the **Restart Firmware** task reconnects, sends `monitor reset`, then `monitor go` (J-Link, pyOCD) and `monitor resume` (OpenOCD) to let the board run, and detaches. The server rejects whichever of the two it does not know.
+The launch configurations stop the board at its reset vector. Each server resets differently, so they run the commands in the server's script in [.vscode/gdb](../.vscode/gdb). After the debug session ends, the firmware is restarted.
+
+The **XPERIPHERALS** view shows the MCU's registers, from the SVD file that configuring a board links as `vscode/device.svd` in its build tree. If CoreN2G doesn't have a SVD file for the MCU then this will not be populated.
 
 ## Accepting connections from the devcontainer
 
@@ -33,17 +35,9 @@ Each tool names the MCU differently:
 
 The boards are named by their presets. A board's bootloader and IAP builds run on the same MCU as its firmware.
 
-## SEGGER J-Link
+`scripts/flash_bootloader.py` and the **Flash & Debug Bootloader** launch configuration flash a bootloader over SWD through the same GDB server, but only through OpenOCD, which clears the BOOTPROT protection the firmware puts on it. Use OpenOCD for them whatever the probe, a J-Link included.
 
-Install the [J-Link Software and Documentation Pack](https://www.segger.com/downloads/jlink/), then run:
-
-```sh
-JLinkGDBServer -device ATSAME70Q20B -if SWD -speed 4000 -port 2331 -LocalhostOnly 0
-```
-
-On Windows, run `JLinkGDBServerCL.exe` with the same arguments, or use the J-Link GDB Server GUI.
-
-## OpenOCD (ST-LINK, Atmel-ICE, J-Link, CMSIS-DAP probes)
+## OpenOCD (ST-LINK, Atmel-ICE, J-Link, CMSIS-DAP probes) - Recommended
 
 OpenOCD supports most probes. Pick the interface file for the probe and the target file from the table:
 
@@ -55,13 +49,32 @@ OpenOCD supports most probes. Pick the interface file for the probe and the targ
 | J-Link | `interface/jlink.cfg` |
 
 ```sh
+openocd -f <interface_file> -c "transport select swd" -f <target_file> -c "bindto 0.0.0.0" -c "gdb_port 2331"
+```
+
+An example for using an Atmel-ICE to debug an EXP1HCL would be:
+```sh
 openocd -f interface/cmsis-dap.cfg -c "transport select swd" -f target/atsame5x.cfg \
         -c "bindto 0.0.0.0" -c "gdb_port 2331"
 ```
 
-ST-LINK firmware older than V2J24 only works with STM32 targets. Update it with STM32CubeProgrammer to debug the SAM boards. `target/stm32h5x.cfg` needs OpenOCD 0.12 or newer.
+> [!NOTE]
+> Depending on your version of `openocd`, you may need to use `gdb port` instead of `gdb_port`
+
+## SEGGER J-Link
+
+Install the [J-Link Software and Documentation Pack](https://www.segger.com/downloads/jlink/), then run:
+
+```sh
+JLinkGDBServer -device ATSAME70Q20B -if SWD -speed 4000 -port 2331 -LocalhostOnly 0
+```
+
+On Windows, run `JLinkGDBServerCL.exe` with the same arguments, or use the J-Link GDB Server GUI.
 
 ## pyOCD (CMSIS-DAP, ST-LINK, J-Link)
+
+> [!NOTE]
+> This is currently untested.
 
 pyOCD needs the device's CMSIS pack, which it installs once:
 
