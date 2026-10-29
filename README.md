@@ -92,6 +92,20 @@ scripts/deploy.py duet3.local --dry-run       # show what would happen
 
 The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run the same script.
 
+### Bootloaders
+
+The expansion and tool boards' bootloaders can be deployed two ways:
+
+**Over CAN**, for a board that already has a working bootloader and is running Release firmware. `--bootloader` uploads the bootloader each expansion board asks for and updates it with `M997 B<address> S3`. The board's firmware and the main board are left alone:
+
+```sh
+scripts/deploy.py duet3.local --bootloader              # every expansion board
+scripts/deploy.py duet3.local --bootloader -t EXP3HC    # only the 3HCs
+scripts/deploy.py duet3.local --bootloader --build      # build the bootloaders they need first
+```
+
+The STM32 boards (NodeTrix) cannot update their bootloader over CAN yet. A main board running as an expansion board has no bootloader. Its firmware is updated by its CAN IAP (`Duet3_CANiap32_<board>.bin`, built by the `bootloader-Duet3_*` presets), which it loads from its own SD card, so copy that file to its `/firmware` directory yourself.
+
 ## Debugging
 
 The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. **Debug Only** attaches without rebuilding. When either session ends, the board is reset and left running. See [docs/debugging.md](docs/debugging.md) to start a GDB server for your probe.

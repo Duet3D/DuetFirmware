@@ -17,10 +17,23 @@ one at a time, and finally the main board, which restarts.
     scripts/deploy.py duet3.local --build             build what the boards need, then deploy it
     scripts/deploy.py duet3.local --clean --debug     rebuild it from clean as Debug, then deploy it
     scripts/deploy.py duet3.local --build --dry-run   show what that would do, without doing it
+    scripts/deploy.py duet3.local --bootloader        update the expansion boards' bootloaders instead
+    scripts/deploy.py duet3.local --bootloader -t EXP3HC --build
+                                                      build the 3HCs' bootloader and update theirs
 
 Boards whose firmware has not been built are left alone. When several builds produce the main
 board's firmware file (Duet3_MB6HC and Duet3_MB6HC_no_SD both make Duet3Firmware_MB6HC.bin), the
 plain one is used unless --main names another.
+
+--bootloader updates the bootloaders of the expansion boards instead, over CAN (M997 S3), leaving their
+firmware and the main board alone. Each board asks for the bootloader its firmware was built for,
+Duet3Bootloader-<BOOTLOADER_NAME>.bin, which is taken from the Release build of the bootloader preset of
+that name. The firmware writes the new bootloader over the old one, so a board must be running Release
+firmware, which has a bootloader, to do it; a Debug build ignores the request. The STM32 boards cannot
+update their bootloader yet, and a board without a working bootloader cannot be reached over CAN: flash
+those over SWD with scripts/flash_bootloader.py. A main board in expansion mode has no bootloader: it
+updates its firmware with its CAN IAP (Duet3_CANiap32_<board>.bin), which it loads from its own SD card,
+so that has to be copied there by hand.
 """
 
 from __future__ import annotations
@@ -28,6 +41,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import re
 import sys
 import time
 import urllib.parse
@@ -37,12 +51,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from common.firmware import BUILD, Board, board, build, load_boards
+from common.firmware import BUILD, ROOT, Board, board, build, load_boards
 
 FIRMWARE_DIRECTORY = '0:/firmware/'
 EXPANSION_UPDATE_TIMEOUT = 180  # seconds for an expansion board to flash and restart
 MAIN_UPDATE_TIMEOUT = 120  # seconds for the main board to flash and come back on the network
 START_TIMEOUT = 30  # seconds for an update to start before it is assumed to have failed
+EXPANSION_CONFIGS = ROOT / 'src/Duet3Expansion/src/Config'  # the expansion boards' configuration headers
+DIAGNOSTICS_DELAY = 2  # seconds for an expansion board's diagnostics to reach the main board
 ANNOUNCE_TIMEOUT = 2  # seconds for the expansion boards to announce themselves to a restarted main board
 MAX_ANNOUNCE_RESTARTS = 2  # times to restart the main board to make them announce themselves
 
@@ -57,6 +73,7 @@ class Options:
     types: list[str]
     main: str | None
     upload_only: bool
+    bootloader: bool
     build: bool
     clean: bool
     dry_run: bool
@@ -137,12 +154,11 @@ class Image:
 
 def built_images(boards: list[Board], debug: bool) -> dict[str, list[Image]]:
     """The firmware files the builds have produced, by file name. The firmware is from the Release or
-    Debug builds; the IAPs are always Release, as they are only used to write the firmware."""
+    Debug builds; the IAPs and bootloaders are always Release, as the IAPs are only used to write the
+    firmware and a bootloader has to fit in the space the firmware leaves for it."""
     images: dict[str, list[Image]] = {}
     for b in boards:
-        if b.project not in ('RepRapFirmware', 'Duet3Expansion', 'DuetIAP'):
-            continue
-        preset = b.variant(debug and b.project != 'DuetIAP')
+        preset = b.variant(debug and b.project in ('RepRapFirmware', 'Duet3Expansion'))
         for path in sorted((BUILD / preset).glob('*.bin')) + sorted((BUILD / preset).glob('*.uf2')):
             images.setdefault(path.name, []).append(Image(path, preset))
     return images
@@ -160,9 +176,10 @@ def find_image(name: str, images: dict[str, list[Image]], preset: str | None) ->
 def preset_for(file_name: str, boards: list[Board]) -> Board | None:
     """The preset that builds a file a board asks for, to build it before it is looked for. The files
     are named after the board's short name: Duet3Firmware_<name> is built by the RepRapFirmware or
-    Duet3Expansion preset of that name less any Duet3 prefix (Duet3_MB6HC, Duet3Mini5plus, EXP3HC), and
+    Duet3Expansion preset of that name less any Duet3 prefix (Duet3_MB6HC, Duet3Mini5plus, EXP3HC),
     Duet3_SDiap32_<name> by the DuetIAP _SD preset whose name, so shortened, is or starts it
-    (iap-Duet3_MB6HC_SD, iap-Duet3Mini_SD for Mini5plus)."""
+    (iap-Duet3_MB6HC_SD, iap-Duet3Mini_SD for Mini5plus), Duet3Bootloader-<name> by the
+    Duet3Bootloader preset bootloader-<name>, and Duet3_CANiap32_<name> by bootloader-Duet3_<name>."""
 
     def short(b: Board) -> str:
         return b.preset.removeprefix('iap-').removesuffix('_SD').removeprefix('Duet3_').removeprefix('Duet3')
@@ -176,7 +193,60 @@ def preset_for(file_name: str, boards: list[Board]) -> Board | None:
         name = stem.removeprefix('Duet3_SDiap32_')
         iaps = [b for b in boards if b.project == 'DuetIAP' and b.preset.endswith('_SD') and name.startswith(short(b))]
         return max(iaps, key=lambda b: len(short(b)), default=None)
-    return None
+    if stem.startswith('Duet3Bootloader-'):
+        preset = 'bootloader-' + stem.removeprefix('Duet3Bootloader-')
+    elif stem.startswith('Duet3_CANiap32_'):
+        preset = 'bootloader-Duet3_' + stem.removeprefix('Duet3_CANiap32_')
+    else:
+        return None
+    return next((b for b in boards if b.project == 'Duet3Bootloader' and b.preset == preset), None)
+
+
+def bootloader_names() -> dict[str, str]:
+    """The bootloader each type of expansion board asks for, by the short name it reports: the
+    BOOTLOADER_NAME and BOARD_TYPE_NAME of the board's configuration header."""
+    names: dict[str, str] = {}
+    for header in sorted(EXPANSION_CONFIGS.glob('*.h')):
+        text = header.read_text(errors='replace')
+        board_name = re.search(r'^#define\s+BOARD_TYPE_NAME\s+"([^"]+)"', text, re.MULTILINE)
+        bootloader = re.search(r'^#define\s+BOOTLOADER_NAME\s+"([^"]+)"', text, re.MULTILINE)
+        if board_name and bootloader:
+            names[board_name[1]] = bootloader[1]
+    return names
+
+
+def can_iap_file(b: dict[str, object], boards: list[Board]) -> str | None:
+    """The CAN IAP of a main board in expansion mode, which has no bootloader to update (M997 S3). Its
+    firmware is updated by its CAN IAP, which it loads from its own SD card, as files cannot be sent to it
+    over CAN. None for an expansion board."""
+    firmware = preset_for(cast(str, b.get('firmwareFileName', '')), boards)
+    if firmware is None or firmware.project != 'RepRapFirmware':
+        return None
+    return f'Duet3_CANiap32_{b.get("shortName", "")}.bin'
+
+
+def bootloader_file(b: dict[str, object], names: dict[str, str], boards: list[Board]) -> tuple[str | None, str]:
+    """The bootloader file an expansion board asks for, or None and why it cannot be updated."""
+    short_name = str(b.get('shortName', ''))
+    if (iap := can_iap_file(b, boards)) is not None:
+        found = preset_for(iap, boards)
+        if found is None:
+            where = f'{iap}, which no preset builds'
+        elif (path := BUILD / found.preset / iap).exists():
+            where = f'{iap}, so copy {path.relative_to(ROOT)} to its /firmware directory'
+        else:
+            where = f'{iap}, so build {found.preset} and copy that to its /firmware directory'
+        return None, f'a main board in expansion mode has no bootloader; it loads its CAN IAP from its own SD card: {where}'
+    if short_name not in names:
+        return None, f'the bootloader of a {short_name} board is not known'
+    file_name = f'Duet3Bootloader-{names[short_name]}.bin'
+    found = preset_for(file_name, boards)
+    if found is None:
+        return None, f'no preset builds {file_name}'
+    if found.mcu == 'STM32H5':
+        return None, ('its firmware cannot update its bootloader yet; '
+                      f'flash it with scripts/flash_bootloader.py {found.preset}')
+    return file_name, ''
 
 
 # Updating
@@ -196,18 +266,36 @@ def check_reply(duet: Duet, what: str) -> None:
         raise DuetError(f'{what}: {reply}')
 
 
-def update_expansion_board(duet: Duet, target: Target) -> None:
-    """Update an expansion board and wait for it to restart. The main board reports it as flashing,
-    then resetting, and it may then drop out of the object model until it is running again."""
-    print(f'Updating {target.name} at CAN address {target.address}', flush=True)
+def update_command(target: Target, bootloader: bool) -> str:
+    return f'M997 B{target.address}' + (' S3' if bootloader else '')
+
+
+def bootloader_id(duet: Duet, address: int) -> str | None:
+    """The bootloader an expansion board reports in its diagnostics."""
     duet.reply()
-    duet.gcode(f'M997 B{target.address}')
+    duet.gcode(f'M122 B{address}')
+    time.sleep(DIAGNOSTICS_DELAY)
+    found = re.search(r'Bootloader ID: (.*)', duet.reply())
+    return found[1].strip() if found else None
+
+
+def update_expansion_board(duet: Duet, target: Target, bootloader: bool) -> None:
+    """Update an expansion board's firmware or bootloader and wait for it to restart. The main board
+    reports it as flashing, then resetting, and it may then drop out of the object model until it is
+    running again."""
+    what = 'the bootloader of ' if bootloader else ''
+    print(f'Updating {what}{target.name} at CAN address {target.address}', flush=True)
+    if bootloader:
+        print(f'  bootloader {bootloader_id(duet, target.address) or "not reported"}')
+    command = update_command(target, bootloader)
+    duet.reply()
+    duet.gcode(command)
     start = time.monotonic()
     started = False
     state = None
     while time.monotonic() - start < EXPANSION_UPDATE_TIMEOUT:
         time.sleep(1)
-        check_reply(duet, f'M997 B{target.address}')
+        check_reply(duet, command)
         board_data = next((b for b in duet.boards() if b.get('canAddress') == target.address), None)
         new_state = cast(str, board_data.get('state', 'unknown')) if board_data else 'unknown'
         if new_state != state:
@@ -218,11 +306,17 @@ def update_expansion_board(duet: Duet, target: Target) -> None:
         if state != 'running':
             started = True
         elif started and board_data:
-            print(f'  firmware {board_data.get("firmwareVersion")} ({board_data.get("firmwareDate")})')
+            if bootloader:
+                print(f'  bootloader {bootloader_id(duet, target.address) or "not reported"}')
+            else:
+                print(f'  firmware {board_data.get("firmwareVersion")} ({board_data.get("firmwareDate")})')
             return
         elif time.monotonic() - start > START_TIMEOUT:
             raise DuetError(f'{target.name} at CAN address {target.address} did not start updating')
-    raise DuetError(f'{target.name} at CAN address {target.address} did not finish updating')
+    # Debug firmware accepts M997 S3 but does nothing; a failed bootloader update flashes the LED forever
+    hint = (': it must be running Release firmware, and if its LED is flashing the update failed '
+            '(see scripts/flash_bootloader.py)' if bootloader else '')
+    raise DuetError(f'{target.name} at CAN address {target.address} did not finish updating{hint}')
 
 
 def restart_main_board(duet: Duet, name: str, command: str) -> None:
@@ -307,22 +401,28 @@ def is_selected(b: dict[str, object], main_address: int, options: Options, board
 
 def file_preset(file_name: str, is_main: bool, options: Options, boards: list[Board]) -> str | None:
     """The preset that builds a file for a board: --main's for the main board's firmware, the
-    Release one for an IAP, else the preset_for() it in the build type asked for."""
-    is_iap = file_name.startswith('Duet3_SDiap32_')
-    if is_main and not is_iap and options.main is not None:
+    Release one for an IAP or a bootloader, else the preset_for() it in the build type asked for."""
+    is_firmware = file_name.startswith('Duet3Firmware_')
+    if is_main and is_firmware and options.main is not None:
         return options.main
     found = preset_for(file_name, boards)
-    return found.variant(options.debug and not is_iap) if found else None
+    return found.variant(options.debug and is_firmware) if found else None
 
 
 def build_firmware(connected: list[dict[str, object]], main_address: int, options: Options,
                    boards: list[Board]) -> bool:
-    """Build the firmware the boards being updated need, and the main board's SD IAP."""
+    """Build the firmware the boards being updated need, and the main board's SD IAP, or with
+    --bootloader the bootloaders they need."""
     presets: list[str] = []
+    names = bootloader_names()
     for b in connected:
         is_main = cast(int, b.get('canAddress', main_address)) == main_address
-        files = [cast(str | None, b.get('firmwareFileName'))]
-        if is_main:
+        if options.bootloader:
+            # The CAN IAPs of main boards in expansion mode are built for copying to them by hand
+            files = [bootloader_file(b, names, boards)[0] or can_iap_file(b, boards)]
+        else:
+            files = [cast(str | None, b.get('firmwareFileName'))]
+        if is_main and not options.bootloader:
             files.append(cast(str | None, b.get('iapFileNameSD')))
         for file_name in filter(None, files):
             if (preset := file_preset(file_name, is_main, options, boards)) is not None:
@@ -345,6 +445,9 @@ def deploy(options: Options, boards: list[Board]) -> int:
         connected = duet.boards()
         main_address = cast(int, connected[0].get('canAddress', 0))
         connected = [b for b in connected if is_selected(b, main_address, options, boards)]
+        if options.bootloader:
+            # The main board has no bootloader to update over CAN
+            connected = [b for b in connected if cast(int, b.get('canAddress', main_address)) != main_address]
         if not connected:
             print('No connected board matches the boards asked for')
             return 1
@@ -366,11 +469,17 @@ def deploy(options: Options, boards: list[Board]) -> int:
 
         targets: list[Target] = []
         uploads: list[tuple[str, Image]] = []  # with the name the main board looks for
+        names = bootloader_names()
         for b in connected:
             address = cast(int, b.get('canAddress', main_address))
             name = f'{b.get("name")} ({b.get("shortName")})'
             file_name = cast(str | None, b.get('firmwareFileName'))
             is_main = address == main_address
+            if options.bootloader:
+                file_name, problem = bootloader_file(b, names, boards)
+                if file_name is None:
+                    print(f'Skipping {name} at CAN address {address}: {problem}')
+                    continue
             if not file_name or (image := image_for(file_name, is_main)) is None:
                 print(f'Skipping {name} at CAN address {address}: {file_name or "its firmware file"} has not been built')
                 continue
@@ -404,9 +513,11 @@ def deploy(options: Options, boards: list[Board]) -> int:
                 else:
                     update_main_board(duet, target)
             elif options.dry_run:
-                print(f'Would update {target.name} at CAN address {target.address} (M997 B{target.address})')
+                what = 'the bootloader of ' if options.bootloader else ''
+                print(f'Would update {what}{target.name} at CAN address {target.address} '
+                      f'({update_command(target, options.bootloader)})')
             else:
-                update_expansion_board(duet, target)
+                update_expansion_board(duet, target, options.bootloader)
         return 0
     finally:
         duet.disconnect()
@@ -424,6 +535,8 @@ def parse_options(argv: list[str]) -> Options:
                              'with --board, boards matching either are updated)')
     parser.add_argument('-m', '--main', metavar='PRESET', help="the build to use for the main board's firmware")
     parser.add_argument('-u', '--upload-only', action='store_true', help='upload the files but do not update the boards')
+    parser.add_argument('--bootloader', action='store_true',
+                        help="update the expansion boards' bootloaders instead of the boards' firmware")
     parser.add_argument('--build', action='store_true', help='build the firmware the boards need first')
     parser.add_argument('-c', '--clean', action='store_true', help='clean the build trees before building (implies --build)')
     parser.add_argument('-n', '--dry-run', action='store_true',
@@ -437,6 +550,7 @@ def parse_options(argv: list[str]) -> Options:
         types=cast(list[str], ns.types),
         main=cast(str | None, ns.main),
         upload_only=cast(bool, ns.upload_only),
+        bootloader=cast(bool, ns.bootloader),
         build=cast(bool, ns.build) or cast(bool, ns.clean),
         clean=cast(bool, ns.clean),
         dry_run=cast(bool, ns.dry_run),

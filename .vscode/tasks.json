@@ -56,6 +56,15 @@
             "problemMatcher": []
         },
         {
+            // Update the expansion boards' bootloaders over CAN through a main board (see scripts/deploy.py --bootloader)
+            "label": "Deploy Bootloaders (CAN)",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/deploy.py", "${input:duetHost}", "--password", "${input:duetPassword}", "--bootloader"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             // Pull each submodule's tracked branch (see .gitmodules) and merge it into the branch checked out there.
             // A submodule on a detached HEAD stays detached
             "label": "Update Submodules",
