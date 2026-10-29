@@ -49,7 +49,7 @@ The firmware projects and libraries in `src/` and `lib/` are submodules, each tr
 - Submodules check out at a detached `HEAD`, where commits are easily lost. Before editing one, switch it to its tracked branch with the **Checkout Submodule Branches** task (`git submodule foreach 'git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)'`).
 - Make a feature branch in the submodule you are changing as per [Branches](#branches)
 - Push submodule commits **before** pushing the superproject commit that points at them, otherwise other people can't check it out. `git config push.recurseSubmodules check` (see the [README](README.md#git-config)) enforces this.
-- Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch.
+- Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch. CI enforces this; check it locally with the **Check Submodules** task (`scripts/check_submodules.py`).
 - Check `git status` / `git diff` before committing so you don't commit an accidental submodule change.
 - After pulling, run `git submodule update --init --recursive` (or set `submodule.recurse true`).
 - Update submodules to their tracked branches with the **Update Submodules** task (`git submodule update --remote --merge`), which merges into local work rather than discarding it. This will also any changes to the tracked branches into your feature branch. Commit the new pointers.
