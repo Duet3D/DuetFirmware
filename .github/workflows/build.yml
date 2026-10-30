@@ -128,12 +128,12 @@ jobs:
       # Fails if sbom/licences.json does not have what ScanCode finds in the image's files, or a file
       # has a licence its component's does not cover
       - name: Check the licences of ${{ matrix.target }}
-        run: python3 scripts/build.py licences "${{ matrix.target }}"
+        run: python3 scripts/licences.py "${{ matrix.target }}"
 
       # The SBOM fails if the image has code that sbom/components.toml does not cover, or if the SBOM
       # misses a field TR-03183-2 requires or is not valid CycloneDX
       - name: Generate the SBOM of ${{ matrix.target }}
-        run: python3 scripts/build.py sbom "${{ matrix.target }}"
+        run: python3 scripts/sbom.py "${{ matrix.target }}"
 
       - uses: actions/upload-artifact@v7
         with:

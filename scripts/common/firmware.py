@@ -76,7 +76,7 @@ def project_boards(project: str, boards: list[Board]) -> list[Board]:
 def board(name: str, boards: list[Board]) -> Board:
     found = next((b for b in boards if b.preset == name.removesuffix('-debug')), None)
     if found is None:
-        sys.exit(f'Unknown board "{name}"; run "scripts/build.py list" to see them')
+        sys.exit(f'Unknown board "{name}"; run "scripts/boards.py" to see them')
     return found
 
 
@@ -113,6 +113,18 @@ def select(boards: list[Board], names: list[str], projects: list[str], all: bool
     if not selected:
         sys.exit('Every board asked for is excluded')
     return selected
+
+
+def built_presets(boards: list[Board], names: list[str], projects: list[str], all: bool, exclude: list[str],
+                  debug: bool) -> list[str]:
+    """The presets of the boards asked for, or of every built board if none are."""
+    named = all or names or projects
+    presets = [b.variant(debug) for b in select(boards, names, projects, all or not named, exclude)]
+    if not named:
+        presets = [p for p in presets if any((BUILD / p).glob('*.elf'))]
+        if not presets:
+            sys.exit('No board has been built')
+    return presets
 
 
 def run(command: Sequence[str], env: dict[str, str] | None = None) -> bool:

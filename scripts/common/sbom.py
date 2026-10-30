@@ -484,8 +484,8 @@ def licensing(c: Component, keys: list[str], unread: bool, licences: Licences, m
     other code inside it."""
     missing = [k for k in keys + licence_files(c) if k not in licences.files]
     if missing:
-        raise SbomError(f'{LICENCES.relative_to(ROOT)} does not have these files of {c.name}: run scripts/build.py '
-                        'licences --update\n  ' + '\n  '.join(missing[:20])
+        raise SbomError(f'{LICENCES.relative_to(ROOT)} does not have these files of {c.name}: run '
+                        'scripts/licences.py --update\n  ' + '\n  '.join(missing[:20])
                         + (f'\n  and {len(missing) - 20} more' if len(missing) > 20 else ''))
     declared = c.license or all_of(t for k in licence_files(c) if (found := file_licence(k, licences, manifest, None))
                                    for t in and_terms(found))
@@ -796,7 +796,7 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
     warnings = [f'{path} has uncommitted changes' for path in dict.fromkeys(c.repository for c in present)
                 if path and repository(path).version.endswith('-dirty')]
     warnings += [f'{c.name} has {len(licensings[c.id].mismatches)} files with licences its own does not cover: '
-                 'see scripts/build.py licences' for c in present if licensings[c.id].mismatches]
+                 'see scripts/licences.py' for c in present if licensings[c.id].mismatches]
 
     # A vendored component depends on the nearest component it is vendored in that is in the image
     def owner(c: Component) -> str:
@@ -853,7 +853,7 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
             'timestamp': timestamp,
             'lifecycles': [{'phase': 'build'}],
             'tools': {'components': [
-                {'type': 'application', 'name': 'DuetFirmware scripts/build.py sbom', 'supplier': manifest.creator.entity(),
+                {'type': 'application', 'name': 'DuetFirmware scripts/sbom.py', 'supplier': manifest.creator.entity(),
                  'version': release('.')},
                 {'type': 'application', 'name': tool[1] if tool else build.compiler.name,
                  'supplier': {'name': 'Arm Limited', 'url': ['https://developer.arm.com']},

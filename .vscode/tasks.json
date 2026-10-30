@@ -54,6 +54,34 @@
             "args": ["scripts/deploy.py", "${input:duetHost}", "--password", "${input:duetPassword}", "--debug"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
+        },
+        {
+            // Pull each submodule's tracked branch (see .gitmodules) and merge it into the branch checked out there.
+            // A submodule on a detached HEAD stays detached
+            "label": "Update Submodules",
+            "type": "process",
+            "command": "git",
+            "args": ["submodule", "update", "--remote", "--merge"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            // Check out each submodule's tracked branch (see .gitmodules), so changes made there are committed to a branch
+            "label": "Checkout Submodule Branches",
+            "type": "process",
+            "command": "git",
+            "args": ["submodule", "foreach", "git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            // Check that each submodule committed in HEAD is on its tracked branch (see .gitmodules), and how far behind it is
+            "label": "Check Submodules",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/check_submodules.py"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ],
     "inputs": [

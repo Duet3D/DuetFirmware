@@ -21,23 +21,37 @@ git clone --recurse-submodules git@github.com:Duet3D/DuetFirmware.git
 
 For an existing clone, run `git submodule update --init --recursive`.
 
-### 2. Open the devcontainer
+### 2. Install prerequisities
+
+#### 2.1 Install Docker
+
+| Operating System | Method |
+| - | - |
+| Windows | https://docs.docker.com/desktop/setup/install/windows-install/ |
+| Linux | https://docs.docker.com/engine/install/ |
+| MacOS | https://docs.docker.com/desktop/setup/install/mac-install/ |
+
+#### 2.2 Install VSCode
+
+https://code.visualstudio.com/download
+
+### 3. Open the devcontainer
 
 The devcontainer has everything needed to build: the ARM GNU toolchain, CMake, ccache, Python and pyright. CI builds in the same image.
 
-In VS Code, install the Dev Containers extension and run **Dev Containers: Reopen in Container**.
+In VS Code, install the [Remote Development](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.vscode-remote-extensionpack) extension and run **Dev Containers: Reopen in Container**.
 
-### 3. Build
+### 4. Build
 
-Each board is a CMake preset, and its build tree is `build/<preset>/`. The easiest way to build is the wrapper script:
+Each board is a CMake preset, and its build tree is `build/<preset>/`. The easiest way to build is with the wrapper scripts (each takes `--help`):
 
 ```sh
-scripts/build.py --help                    # show all commands and arguments
-scripts/build.py list                      # list the boards, by project
-scripts/build.py build EXP3HC              # build one board
-scripts/build.py build -p rrf              # build every board in a project (rrf, d3e, bootloader, iap)
-scripts/build.py build --all --debug       # build every board as Debug
-scripts/build.py size                      # show the memory each built board uses
+scripts/boards.py                          # list the boards, by project
+scripts/build.py EXP3HC                    # build one board
+scripts/build.py -p rrf                    # build every board in a project (rrf, d3e, bootloader, iap)
+scripts/build.py --all --debug             # build every board as Debug
+scripts/size.py                            # show the memory each built board uses
+scripts/clean.py EXP3HC                    # clean a board's build trees (--purge deletes them)
 ```
 
 Or call CMake directly. Add `-debug` to a preset name for the Debug variant:
@@ -83,8 +97,8 @@ The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run 
 Every firmware image has a Software Bill of Materials (SBOM) for the Cyber Resilience Act: CycloneDX 1.7 JSON with the fields BSI TR-03183-2 requires. It lists what is linked into the image, including vendored code and the toolchain's libraries. After building with CMake, use the following command to generate the SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json`:
 
 ```sh
-scripts/build.py sbom EXP3HC     # one board
-scripts/build.py sbom            # every built board
+scripts/sbom.py EXP3HC   # one board
+scripts/sbom.py          # every built board
 ```
 
 [sbom/components.toml](sbom/components.toml) describes which component each file belongs to, who supplies it and where to find its version. **This file must be updated manually when adding a new library or vendored code.**
@@ -94,8 +108,8 @@ scripts/build.py sbom            # every built board
 Licences and copyright holders come from [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit), which scans the files compiled into each image. The results are committed in [sbom/licences.json](sbom/licences.json). After changing code or submodules, update it and review the diff:
 
 ```sh
-scripts/build.py licences --update   # scan every built board and update sbom/licences.json
-scripts/build.py licences EXP3HC     # check it is up to date for one board (CI does this)
+scripts/licences.py --update  # scan every built board and update sbom/licences.json
+scripts/licences.py EXP3HC    # check it is up to date for one board (CI does this)
 ```
 
 If ScanCode got the licence wrong, correct it in `[files]` in `components.toml`, with a comment saying why. Results are cached in `build/licence-scan.json`, so only changed files are rescanned.
@@ -111,3 +125,44 @@ Every push builds each target with both make and CMake and checks that the two b
 ```sh
 scripts/compare_builds.py EXP3HC --build
 ```
+
+PRs (and pushes to the default branch) also check that every submodule points at a commit on the branch it tracks in [.gitmodules](.gitmodules) (`scripts/check_submodules.py`). A PR can point submodules at their unmerged PRs while they are tested together, but this check fails until they are merged and the pointers updated.
+
+## Quality of Life Recommendations
+
+The following are not mandatory but are settings, configs, extensions, etc that we have found to be useful in interacting with the code. Many of these recommentations apply to code beyond this project.
+
+### Git config
+
+This repo uses [git submodules](https://git-scm.com/book/en/v2/Git-Tools-Submodules). The following config options can improve the developer experience. The commands can be run outside of the devcontainer on your host machine if you want them to persist for other projects and across container rebuilds, or remove the `--global` just to set the options for this repo.
+
+```sh
+# Refuse to push if a submodule commit referenced by the superproject hasn't been pushed to its remote
+git config --global push.recurseSubmodules check
+# Automatically set the upstream on the first push of a new branch (no need for `git push -u origin <branch>`)
+git config --global push.autoSetupRemote true
+# Make commands like checkout, switch, pull and reset also update submodules to match the superproject
+git config --global submodule.recurse true
+# Fetch submodule commits when the superproject fetches a commit that references new submodule commits
+git config --global fetch.recurseSubmodules on-demand
+# Show a summary of submodule commit changes in `git status`
+git config --global status.submoduleSummary true
+# Show submodule changes in `git diff` as a list of commits instead of just the changed hash
+git config --global diff.submodule log
+```
+
+### Useful VSCode extensions
+
+- Git Graph
+    - Very useful for visualising the commit history, checking out branches/commits, merging branches, cherry-picking, stashing, etc.
+    - Multiple variants that largely exist because of licencing reasons with the original. They are largely the same but with some feature differences. Choose whichever you prefer the visual style of or has the features you like
+        - [mhutchie.git-graph](https://marketplace.visualstudio.com/items?itemName=mhutchie.git-graph)
+        - [neophack.git-graph-rs](https://marketplace.visualstudio.com/items?itemName=neophack.git-graph-rs)
+        - [the0807.git-graph-plus](https://marketplace.visualstudio.com/items?itemName=the0807.git-graph-plus)
+        - ...
+- [Gitlens](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens) (eamodio.gitlens)
+    - Provides useful tools for comparing branches, seeing file/line history, and much more
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit, submodule and PR conventions.

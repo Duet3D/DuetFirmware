@@ -26,15 +26,15 @@ RUN apt-get update \
     && ln -s /usr/bin/python3 /usr/local/bin/py \
     && PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install 'pyright[nodejs]'
 
-# ScanCode Toolkit finds the licences that scripts/build.py licences keeps in sbom/licences.json. It
+# ScanCode Toolkit finds the licences that scripts/licences.py keeps in sbom/licences.json. It
 # needs libmagic, and pluggy before 1.6, which no longer loads its plugins. A new version of ScanCode
-# can find other things: run scripts/build.py licences --update after changing it.
+# can find other things: run scripts/licences.py --update after changing it.
 ENV SCANCODE_VERSION="32.5.0"
 
 RUN PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "scancode-toolkit-mini==${SCANCODE_VERSION}" \
     && PIPX_HOME=/opt/pipx pipx runpip scancode-toolkit-mini install 'pluggy<1.6'
 
-# cyclonedx-cli validates the SBOMs that scripts/build.py sbom writes
+# cyclonedx-cli validates the SBOMs that scripts/sbom.py writes
 ENV CYCLONEDX_CLI_VERSION="0.33.1"
 
 RUN case "$(dpkg --print-architecture)" in \

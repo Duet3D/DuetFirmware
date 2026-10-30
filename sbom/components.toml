@@ -44,10 +44,10 @@
 # release of the component itself.
 #
 # Licences and copyright holders are not written here: they are what ScanCode Toolkit found in the
-# component's files, kept in sbom/licences.json (scripts/build.py licences --update writes it). A
+# component's files, kept in sbom/licences.json (scripts/licences.py --update writes it). A
 # component's declared licence is that of the licence files (LICENSE, COPYING) at the top of its
 # directories, or its license here; its concluded licence, which the SBOM gives, is that of its files,
-# with the declared licence for files that do not say. scripts/build.py licences fails when a file's
+# with the declared licence for files that do not say. scripts/licences.py fails when a file's
 # licence is not covered by the declared licence of its component. That is third-party code inside
 # another component, which needs a component of its own, or else the SBOM gives it that component's
 # supplier; or a licence ScanCode got wrong, which [files] corrects.
