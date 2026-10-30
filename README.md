@@ -96,9 +96,20 @@ The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run 
 
 The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. **Debug Only** attaches without rebuilding. When either session ends, the board is reset and left running. See [docs/debugging.md](docs/debugging.md) to start a GDB server for your probe.
 
+## Emulation
+
+`scripts/emulate.py` runs the firmware images in the [Renode](https://renode.io) emulator: a main board and expansion boards on one CAN bus, each running the image its build ships. Tests send G-code and check the replies, the object model, the CAN messages between the boards and the step pulses each driver receives:
+
+```sh
+scripts/emulate.py test --build                  # build the images the tests use, then run them
+scripts/emulate.py run Duet3_MB6HC EXP3HC@1 --can   # boot a system and type G-code at it
+```
+
+See [emulation/README.md](emulation/README.md) for the boards it supports, how to write tests and how to add a board.
+
 ## CI
 
-Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It also type-checks the Python scripts with pyright. To run the comparison locally:
+Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It also type-checks the Python scripts with pyright and runs the emulator tests. To run the comparison locally:
 
 ```sh
 scripts/compare_builds.py EXP3HC --build

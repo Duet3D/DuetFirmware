@@ -1,7 +1,7 @@
 # Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
 # devcontainer image with both make and CMake, one job per target so each board reports its own
-# pass/fail, checks the two builds' images are identical, and type checks the Python build scripts
-# with pyright.
+# pass/fail, checks the two builds' images are identical, type checks the Python scripts with
+# pyright, and runs the emulator tests (emulation/) against the firmware images.
 
 name: Build
 
@@ -35,7 +35,7 @@ jobs:
 
       - name: Compute image tag
         id: meta
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/devcontainer:${{ hashFiles('.devcontainer/Dockerfile', '.devcontainer/install-arm-gcc.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/devcontainer:${{ hashFiles('.devcontainer/Dockerfile', '.devcontainer/install-arm-gcc.sh', '.devcontainer/install-renode.sh') }}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/login-action@v4
         with:
@@ -130,3 +130,38 @@ jobs:
 
       - name: Run pyright
         run: pyright
+
+  # Boots the shipped firmware images of a main board and expansion boards in Renode and checks what
+  # they do: G-code replies, the object model, the CAN traffic between them and the step pulses
+  emulation:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - run: git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Set SOURCE_DATE_EPOCH
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Build and run the emulator tests
+        run: python3 scripts/emulate.py test --build -v --basetemp build/emulation/pytest
+
+      # Each test module's Renode log, console transcript and CAN trace
+      - name: Upload emulator logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulation-logs
+          path: build/emulation/pytest
+          if-no-files-found: ignore

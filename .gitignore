@@ -366,3 +366,6 @@ $RECYCLE.BIN/
 !pyrightconfig.json
 .claude/
 .vscode/settings.json
+
+# Microchip's register descriptions for the emulator, which it downloads (emulation/duet_emu/boards.py)
+emulation/svd/*.svd

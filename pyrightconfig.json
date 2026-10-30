@@ -1,6 +1,23 @@
 {
-  "include": ["scripts", "cmake", "docs/build-config-comparison"],
-  "executionEnvironments": [{ "root": "scripts" }, { "root": "docs/build-config-comparison" }],
+  "include": [
+    "scripts",
+    "cmake",
+    "emulation"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "scripts",
+      "extraPaths": [
+        "emulation"
+      ]
+    },
+    {
+      "root": "emulation",
+      "extraPaths": [
+        "emulation/tests"
+      ]
+    }
+  ],
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict"
 }
