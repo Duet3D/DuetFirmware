@@ -54,23 +54,13 @@
             ]
         },
         {
-            "name": "Debug build.py",
+            // Prompts for any script in scripts/, then its arguments
+            "name": "Debug Python Script",
             "type": "debugpy",
             "request": "launch",
-            "program": "${workspaceFolder}/scripts/build.py",
+            "program": "${input:pythonScript}",
             // A string rather than a list, so the arguments are split as a shell would
-            "args": "${input:deployArgs}",
-            "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
-            "justMyCode": true
-        },
-        {
-            "name": "Debug deploy.py",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/scripts/deploy.py",
-            // A string rather than a list, so the arguments are split as a shell would
-            "args": "${input:deployArgs}",
+            "args": "${input:pythonScriptArgs}",
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "justMyCode": true
@@ -107,13 +97,25 @@
             }
         },
         {
-            "id": "deployArgs",
+            // Every root script is runnable; the modules they share are in scripts/common
+            "id": "pythonScript",
+            "type": "command",
+            "command": "extension.commandvariable.file.pickFile",
+            "args": {
+                "description": "Script to debug",
+                "include": "scripts/*.py",
+                "display": "fileName",
+                "keyRemember": "pythonScript"
+            }
+        },
+        {
+            "id": "pythonScriptArgs",
             "type": "command",
             "command": "extension.commandvariable.promptStringRemember",
             "args": {
-                "key": "deployArgs",
-                "description": "deploy.py arguments (see scripts/deploy.py --help)",
-                "default": "duet3.local --upload-only"
+                "key": "pythonScriptArgs",
+                "description": "Script arguments (blank for none, --help for usage)",
+                "default": ""
             }
         }
     ]

@@ -82,6 +82,15 @@
             "args": ["scripts/check_submodules.py"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
+        },
+        {
+            // Prompts for any script in scripts/, then its arguments. The picks are shared with "Debug Python Script"
+            "label": "Run Python Script",
+            // A shell command, so the arguments are split as a shell would
+            "type": "shell",
+            "command": "python3 ${input:pythonScript} ${input:pythonScriptArgs}",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ],
     "inputs": [
@@ -113,6 +122,28 @@
             "description": "Main board password (reprap if none is set)",
             "password": true,
             "default": "reprap"
+        },
+        {
+            // Every root script is runnable; the modules they share are in scripts/common
+            "id": "pythonScript",
+            "type": "command",
+            "command": "extension.commandvariable.file.pickFile",
+            "args": {
+                "description": "Script to run",
+                "include": "scripts/*.py",
+                "display": "fileName",
+                "keyRemember": "pythonScript"
+            }
+        },
+        {
+            "id": "pythonScriptArgs",
+            "type": "command",
+            "command": "extension.commandvariable.promptStringRemember",
+            "args": {
+                "key": "pythonScriptArgs",
+                "description": "Script arguments (blank for none, --help for usage)",
+                "default": ""
+            }
         }
     ]
 }
