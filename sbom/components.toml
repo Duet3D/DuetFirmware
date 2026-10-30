@@ -325,14 +325,6 @@ paths = [
 notes = "GmacInterface, diskio.cpp and fattime_rtc.cpp are ASF code adapted for RepRapFirmware"
 description = "SD/MMC stack, FatFs glue, Ethernet MAC and PHY drivers and lwIP port configuration"
 
-[components.sha1]
-name = "sha1"
-supplier = "paulej"
-paths = ["src/RepRapFirmware/src/Libraries/sha1/"]
-version_file = "src/RepRapFirmware/src/Libraries/sha1/sha1.c"
-version_regex = '\$Id: sha1\.c \d+ (\d{4}-\d{2}-\d{2})'
-description = "SHA-1 implementation"
-
 [components.bossa]
 name = "BOSSA"
 supplier = "shumatech"
@@ -405,6 +397,14 @@ version_regex = '@version\s+v([\d.]+)'
 purl = "pkg:generic/bme68x-sensor-api@{version}"
 notes = "Only the register and calibration definitions; Duet3Expansion's BME68x.cpp has portions derived from the upstream driver"
 description = "Bosch BME68x sensor definitions"
+
+[components.newlib-exp]
+name = "newlib (modified functions)"
+supplier = "newlib"
+modified = true
+paths = ["src/Duet3Expansion/src/libc/nano-mallocr.c"]
+notes = "Copy of newlib's nano malloc, modified to avoid pulling in the reent struct; not used on RP2040 builds"
+description = "C library memory allocator"
 
 
 # Third-party code vendored in DuetIAP
