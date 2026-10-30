@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # pyright: strict
 """Check the licences of the code compiled into built firmware images: scan it with ScanCode Toolkit,
-check sbom/licences.json has what ScanCode found, and that each file is under its component's licence.
+check sbom/licences.json has what ScanCode found, that each file is under its component's licence,
+and that each licence is compatible with the image's (with licomp-toolkit).
 
     scripts/licences.py                           check every built board
     scripts/licences.py EXP3HC                    check one board (CI does this)
@@ -59,10 +60,16 @@ def main() -> int:
     if result.problems:
         print(f'{len(result.problems)} components have files with licences their own does not cover: give them a '
               f'component of their own, or correct the licence in [files] of {sbom.MANIFEST.relative_to(ROOT)}')
-    if result.stale or result.problems:
+    for conflict in result.conflicts:
+        print(f'error: {conflict}', file=sys.stderr)
+    if result.conflicts:
+        print(f'{len(result.conflicts)} licences are not known to be compatible with the images they are in: replace '
+              'the code, get it under another licence, or, if a review finds it compatible, say why in '
+              f'[compatibility] of {sbom.MANIFEST.relative_to(ROOT)}')
+    if result.stale or result.problems or result.conflicts:
         return 1
     print(f'{lock} is {"updated" if options.update else "up to date"} for {len(presets)} boards, and their licences '
-          'match their components')
+          'match their components and are compatible with their images')
     return 0
 
 

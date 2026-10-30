@@ -14,11 +14,19 @@
 #                       wrong, in place of what it found, with a comment saying why
 # [scancode]            "<SPDX id>" = the licence that a licence ScanCode finds is wherever it finds it
 #                       in this code, for one it gets wrong too often for [files]
+# [compatibility."<SPDX expression>"]
+#                       "<SPDX expression>" = why code under this licence can be in an image under that
+#                       one, its project's: a review of a licence licomp-toolkit cannot judge, or judges
+#                       wrongly, or permission from the copyright holders; or { why = "...", components =
+#                       [ids] } for a review that holds only for those components, such as a permission
 # [components.<id>]     a component; <id> is its bom-ref in the SBOM
 #   name                its name; without it, the directory name of its repository
 #   supplier            a [suppliers] id of who made it; without it, duet3d
 #   modified            true if Duet3D changed its code: the SBOM then gives Duet3D as its creator, as
 #                       TR-03183-2 says, and its supplier as the creator of its ancestor in the pedigree
+#   system_library      true for a library of the toolchain (its paths are in @toolchain/): GPL-3.0's
+#                       System Libraries (section 1) are not part of the work, so its licences need not
+#                       be compatible with the image's. Not for code copied out of one into a project
 #   license             its declared SPDX licence, only for one ScanCode cannot read: toolchain archives
 #   paths               files and directories (ending in /) it is made of, from the repository root,
 #                       or from the toolchain's install directory if they start with @toolchain/;
@@ -51,6 +59,14 @@
 # licence is not covered by the declared licence of its component. That is third-party code inside
 # another component, which needs a component of its own, or else the SBOM gives it that component's
 # supplier; or a licence ScanCode got wrong, which [files] corrects.
+#
+# scripts/licences.py also fails when a licence of a component is not compatible with the licence of
+# an image it is in, its project's (GPL-2.0-only code in a GPL-3.0-only image), or licomp-toolkit
+# cannot tell if it is: it knows the compatibility data of OSADL and Reclicense, but not most of
+# ScanCode's own licences, nor ours. Exceptions (WITH) are left out of what it is asked, as they only
+# add permissions. A licence reviewed as compatible goes in [compatibility], keyed by the AND term of
+# the component's concluded licence that the error names. The toolchain's libraries are not checked:
+# see system_library.
 
 [suppliers.duet3d]
 name = "Duet3D Ltd"
@@ -167,6 +183,17 @@ url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/api/sockets.c" = "BSD-3-Clause"  # "Sockets BSD-Like API module"
 "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/core/ipv4/dhcp.c" = "BSD-3-Clause"  # its permission for SICS to redistribute it
 "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/netif/ppp/ppp_impl.h" = "LicenseRef-scancode-ppp"  # lwIP's PPP code, from pppd
+
+
+# Licences reviewed as compatible with the images' licence
+[compatibility."GPL-3.0-only"]
+# FatFs R0.15: "Redistribution and use ... permitted provided that ... Redistributions of source code
+# must retain the above copyright notice, this condition and the following disclaimer", which the
+# GPL also requires
+"LicenseRef-scancode-fatfs" = "One-clause BSD-style licence: its only condition is keeping the copyright notice"
+# ScanCode's name for the text of FatFs R0.09 in DuetIAP: "No restriction on use. You can use, modify
+# and redistribute it ... Redistributions of source code must retain the above copyright notice"
+"LicenseRef-scancode-ugui" = { why = "FatFs R0.09 licence: its only condition is keeping the copyright notice", components = ["fatfs-iap"] }
 
 
 # The firmware projects
@@ -589,6 +616,7 @@ description = "printf formatting"
 # The toolchain's libraries, linked into the images
 
 [components.newlib]
+system_library = true
 name = "newlib"
 supplier = "newlib"
 license = "LicenseRef-duet3d-Newlib"
@@ -600,6 +628,7 @@ cpe = "cpe:2.3:a:newlib_project:newlib:{version}:*:*:*:*:*:*:*"
 description = "C library, as built in the Arm GNU Toolchain"
 
 [components.libstdcxx]
+system_library = true
 name = "libstdc++"
 supplier = "gnu"
 license = "GPL-3.0-or-later WITH GCC-exception-3.1"
@@ -611,6 +640,7 @@ cpe = "cpe:2.3:a:gnu:gcc:{version}:*:*:*:*:*:*:*"
 description = "C++ standard library, as built in the Arm GNU Toolchain"
 
 [components.libgcc]
+system_library = true
 name = "libgcc"
 supplier = "gnu"
 license = "GPL-3.0-or-later WITH GCC-exception-3.1"

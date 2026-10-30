@@ -125,8 +125,8 @@ jobs:
       - name: Compare make and CMake images
         run: python3 scripts/compare_builds.py "${{ matrix.target }}"
 
-      # Fails if sbom/licences.json does not have what ScanCode finds in the image's files, or a file
-      # has a licence its component's does not cover
+      # Fails if sbom/licences.json does not have what ScanCode finds in the image's files, a file
+      # has a licence its component's does not cover, or a licence is not compatible with the image's
       - name: Check the licences of ${{ matrix.target }}
         run: python3 scripts/licences.py "${{ matrix.target }}"
 

@@ -67,6 +67,7 @@ class Component:
     name: str
     supplier: Organisation  # who made it; its creator in the SBOM, unless Duet3D modified it
     modified: bool  # whether Duet3D changed its code, which makes Duet3D its creator
+    system_library: bool  # a library of the toolchain, which GPL-3.0's System Libraries leave out of the work
     license: str | None  # its declared licence, if no licence file of its own says it
     paths: tuple[str, ...]
     archives: tuple[str, ...]
@@ -88,7 +89,18 @@ class Manifest:
     licenses: dict[str, Organisation]  # LicenseRef-* id ScanCode does not know: its name and the URL of its text
     file_licenses: dict[str, str]  # file or directory (ending in /): its licence, in place of what ScanCode found
     renames: dict[str, str]  # a licence ScanCode finds that is another wherever it is found here: that one
+    compatible: dict[str, dict[str, Review]]  # an image's licence: licences reviewed as compatible with it
     creator: Organisation
+
+
+@dataclass(frozen=True)
+class Review:
+    """An entry of [compatibility]: why a licence is compatible with an image's."""
+    why: str
+    components: tuple[str, ...] | None  # the components it is compatible in; None for any
+
+    def covers(self, component: str) -> bool:
+        return self.components is None or component in self.components
 
 
 def undefined_refs(expression: str, licenses: dict[str, Organisation]) -> list[str]:
@@ -143,20 +155,36 @@ def load_manifest(path: Path = MANIFEST) -> Manifest:
         if (entry.get('version_file') is None) != (entry.get('version_regex') is None):
             raise SbomError(f'{path.name}: component {id} needs both version_file and version_regex, or neither')
         modified = entry.get('modified', False) is True
+        system_library = entry.get('system_library', False) is True
+        # Only the toolchain's own libraries: code copied out of them into a project is part of the work
+        if system_library and not all(p.startswith(TOOLCHAIN_PREFIX) for p in strings('paths')):
+            raise SbomError(f'{path.name}: component {id} is a system_library, so its paths must be in @toolchain/')
         upstream = text('upstream')
         if upstream and not modified:
             raise SbomError(f'{path.name}: component {id} has an upstream, which is only for a modified component')
         if upstream and '{version}' in upstream and entry.get('version') is None and entry.get('version_file') is None:
             raise SbomError(f'{path.name}: component {id} has {{version}} in its upstream, but no upstream version')
         components[id] = Component(
-            id=id, name=name, supplier=suppliers[supplier], modified=modified, license=license,
+            id=id, name=name, supplier=suppliers[supplier], modified=modified, system_library=system_library,
+            license=license,
             paths=strings('paths') or ((f'{repository}/',) if repository else ()), archives=archives,
             repository=repository,
             version=text('version'), version_file=text('version_file'), version_regex=text('version_regex'),
             parent=None, cpe=text('cpe'), purl=text('purl'), upstream=upstream,
             notes=text('notes'), description=text('description'))
     components = {id: replace(c, parent=parent_of(c, components.values(), path)) for id, c in components.items()}
-    return Manifest(components, licenses, file_licenses, renames, suppliers[CREATOR])
+    compatible: dict[str, dict[str, Review]] = {}
+    for outbound, inbound in cast(dict[str, dict[str, object]], document.get('compatibility', {})).items():
+        for licence, value in inbound.items():
+            # "why", or { why = "why", components = [ids] } for a review that holds only for those components
+            entry = cast(dict[str, object], value) if isinstance(value, dict) else {'why': value}
+            ids = tuple(str(i) for i in cast(list[object], entry['components'])) if 'components' in entry else None
+            if refs := undefined_refs(f'{outbound} {licence}', licenses):
+                raise SbomError(f'{path.name}: [compatibility] uses {", ".join(refs)}, which [licenses] does not define')
+            if unknown := [i for i in ids or () if i not in components]:
+                raise SbomError(f'{path.name}: [compatibility] {licence} has unknown components {", ".join(unknown)}')
+            compatible.setdefault(outbound, {})[licence] = Review(str(entry['why']), ids)
+    return Manifest(components, licenses, file_licenses, renames, compatible, suppliers[CREATOR])
 
 
 def parent_of(c: Component, components: Iterable[Component], manifest: Path) -> str | None:
@@ -475,6 +503,7 @@ class Licensing:
     concluded: str  # the licences of its files, or NOASSERTION if nothing says
     holders: tuple[str, ...]  # the copyright holders in its files
     mismatches: tuple[tuple[str, str], ...]  # its files the declared licence does not cover, with their licence
+    sources: dict[str, tuple[str, ...]]  # each AND term of concluded: the files with it; none if only declared
 
 
 def licensing(c: Component, keys: list[str], unread: bool, licences: Licences, manifest: Manifest) -> Licensing:
@@ -489,22 +518,25 @@ def licensing(c: Component, keys: list[str], unread: bool, licences: Licences, m
                         + (f'\n  and {len(missing) - 20} more' if len(missing) > 20 else ''))
     declared = c.license or all_of(t for k in licence_files(c) if (found := file_licence(k, licences, manifest, None))
                                    for t in and_terms(found))
-    terms: list[str] = []
+    sources: dict[str, list[str]] = {}
     mismatches: list[tuple[str, str]] = []
     for key in keys:
         found = file_licence(key, licences, manifest, declared)
         if found is None:
             unread = True
             continue
-        terms += and_terms(found)
+        for term in and_terms(found):
+            sources.setdefault(term, []).append(key)
         reviewed = key.startswith(TOOLCHAIN_PREFIX) or any(
             key == p or (p.endswith('/') and key.startswith(p)) for p in manifest.file_licenses)
         if declared and not reviewed and not licence_ids(found) <= licence_ids(declared):
             mismatches.append((key, found))
     if unread and declared:
-        terms += and_terms(declared)
+        for term in and_terms(declared):
+            sources.setdefault(term, [])
     holders = sorted({h for k in keys for h in licences.files[k].holders})
-    return Licensing(declared, all_of(terms) or 'NOASSERTION', tuple(holders), tuple(mismatches))
+    return Licensing(declared, all_of(sources) or 'NOASSERTION', tuple(holders), tuple(mismatches),
+                     {t: tuple(k) for t, k in sources.items()})
 
 
 # Versions and repositories
@@ -792,7 +824,7 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
     assigned = assign(inputs, build, manifest)
     present = [c for c in manifest.components.values() if c.id in assigned]
     licensings = {c.id: licensing(c, *scanned_keys(assigned[c.id], build, inputs), licences, manifest) for c in present}
-    project = next(c for c in present if c.repository == f'src/{build.project}')
+    project = project_of(build, manifest)
     warnings = [f'{path} has uncommitted changes' for path in dict.fromkeys(c.repository for c in present)
                 if path and repository(path).version.endswith('-dirty')]
     warnings += [f'{c.name} has {len(licensings[c.id].mismatches)} files with licences its own does not cover: '
@@ -874,6 +906,11 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
     bom = {'$schema': bom.pop('$schema'), 'bomFormat': bom.pop('bomFormat'), 'specVersion': bom.pop('specVersion'),
            'serialNumber': f'urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, hashlib.sha256(content).hexdigest())}'} | bom
     return bom, warnings
+
+
+def project_of(build: Build, manifest: Manifest) -> Component:
+    """The component of the firmware project a board's build is of, whose licence its image is under."""
+    return next(c for c in manifest.components.values() if c.repository == f'src/{build.project}')
 
 
 def sbom_path(preset: str) -> Path:

@@ -34,6 +34,12 @@ ENV SCANCODE_VERSION="32.5.0"
 RUN PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "scancode-toolkit-mini==${SCANCODE_VERSION}" \
     && PIPX_HOME=/opt/pipx pipx runpip scancode-toolkit-mini install 'pluggy<1.6'
 
+# licomp-toolkit tells scripts/licences.py whether the licences of the code in an image are
+# compatible with the image's, from the compatibility data of OSADL and Reclicense
+ENV LICOMP_TOOLKIT_VERSION="0.6.3"
+
+RUN PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "licomp-toolkit==${LICOMP_TOOLKIT_VERSION}"
+
 # cyclonedx-cli validates the SBOMs that scripts/sbom.py writes
 ENV CYCLONEDX_CLI_VERSION="0.33.1"
 
