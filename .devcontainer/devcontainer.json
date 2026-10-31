@@ -28,7 +28,9 @@
 				"ms-python.pylint",
 				"rioj7.command-variable",
 				"aaron-bond.better-comments",
-				"everbright-it.sbomlens"
+				"everbright-it.sbomlens",
+				"github.vscode-github-actions",
+				"GitHub.vscode-pull-request-github"
 			],
 			"settings": {
 				"C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
