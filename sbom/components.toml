@@ -144,10 +144,6 @@ url = "https://www.bosch-sensortec.com"
 name = "Georges Menie"
 url = "http://www.menie.org"
 
-[licenses.LicenseRef-duet3d-STMicroelectronics-AS-IS]
-name = "STMicroelectronics STM32CubeMX generated code, provided AS-IS"
-url = "https://github.com/Duet3D/CoreN2G/tree/master/src/STMCubeMX/Core"
-
 [licenses.LicenseRef-duet3d-Newlib]
 name = "newlib licences (COPYING.NEWLIB: a collection of BSD-style licences)"
 url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
@@ -166,12 +162,7 @@ url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 # "If you received this software component outside of a package", read as OSL-3.0
 "lib/CoreN2G/src/STMCubeMX/Drivers/STM32H5xx_HAL_Driver/LICENSE.txt" = "BSD-3-Clause"
 "lib/CoreN2G/src/STMCubeMX/Drivers/CMSIS/Device/ST/STM32H5xx/LICENSE.txt" = "Apache-2.0"
-# "licensed under terms in the LICENSE file ... If no LICENSE file comes with this software, it is
-# provided AS-IS", and none does
-"lib/CoreN2G/src/STMCubeMX/Core/" = "LicenseRef-duet3d-STMicroelectronics-AS-IS"
 "lib/CoreN2G/src/Interrupts.h" = "LGPL-3.0-only"  # "GNU Lesser General Public License version 3"; ScanCode reads LGPL-2.1+
-"src/DuetIAP/src/iap.h" = "GPL-2.0-only"  # "licensed under the terms of the GPL v2"
-"src/Duet3Expansion/src/CommandProcessing/ScanningSensorHandler.cpp" = "GPL-3.0-only"  # "GNU GPLv3"
 # Duet3D drivers with portions derived from Bosch's BSD-3-Clause drivers, as their headers say
 "src/RepRapFirmware/src/Heating/Sensors/BME280.cpp" = "GPL-3.0-only AND BSD-3-Clause"
 "src/RepRapFirmware/src/Heating/Sensors/BME68x.cpp" = "GPL-3.0-only AND BSD-3-Clause"
@@ -194,6 +185,9 @@ url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 # ScanCode's name for the text of FatFs R0.09 in DuetIAP: "No restriction on use. You can use, modify
 # and redistribute it ... Redistributions of source code must retain the above copyright notice"
 "LicenseRef-scancode-ugui" = { why = "FatFs R0.09 licence: its only condition is keeping the copyright notice", components = ["fatfs-iap"] }
+# Both the following restrict use to the vendor's chips, which is always the case for the code that uses these files.
+"LicenseRef-scancode-microchip-products-2018" = "Accepted risk: used only with Microchip products"
+"LicenseRef-scancode-atmel-microcontroller" = "Accepted risk: used only with Atmel microcontrollers"
 
 
 # The firmware projects
