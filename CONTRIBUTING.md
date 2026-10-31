@@ -49,7 +49,7 @@ The firmware projects and libraries in `src/` and `lib/` are submodules, each tr
 - Submodules check out at a detached `HEAD`, where commits are easily lost. Before editing one, switch it to its tracked branch with the **Checkout Submodule Branches** task (`git submodule foreach 'git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)'`).
 - Make a feature branch in the submodule you are changing as per [Branches](#branches)
 - Push submodule commits **before** pushing the superproject commit that points at them, otherwise other people can't check it out. `git config push.recurseSubmodules check` (see the [README](README.md#git-config)) enforces this.
-- Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch.
+- Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch. CI enforces this; check it locally with the **Check Submodules** task (`scripts/check_submodules.py`).
 - Check `git status` / `git diff` before committing so you don't commit an accidental submodule change.
 - After pulling, run `git submodule update --init --recursive` (or set `submodule.recurse true`).
 - Update submodules to their tracked branches with the **Update Submodules** task (`git submodule update --remote --merge`), which merges into local work rather than discarding it. This will also any changes to the tracked branches into your feature branch. Commit the new pointers.
@@ -60,7 +60,7 @@ The firmware projects and libraries in `src/` and `lib/` are submodules, each tr
 - Title the PR like a commit message (`fix: ...`), since it often becomes the squash-merge commit.
 - In the description, say what changed, why, and how you tested it (which boards were built or run on hardware). Link related issues (`Fixes #123`) and any companion submodule PRs.
 - Open a draft PR for early feedback on work in progress.
-- Make sure CI passes and the affected boards build (`scripts/build.py build --all`) before requesting review.
+- Make sure CI passes and the affected boards build (`scripts/build.py --all`) before requesting review.
 - Address review comments with new commits during review, then tidy the history before merging. Prefer squash or rebase merges to keep `3.7-dev` linear.
 - Delete the branch after merging.
 

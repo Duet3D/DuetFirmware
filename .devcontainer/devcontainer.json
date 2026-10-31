@@ -29,8 +29,9 @@
 				"rioj7.command-variable",
 				"aaron-bond.better-comments",
 				"everbright-it.sbomlens",
-				"marus25.cortex-debug",
-				"GitHub.vscode-pull-request-github"
+				"github.vscode-github-actions",
+				"GitHub.vscode-pull-request-github",
+				"marus25.cortex-debug"
 			],
 			"settings": {
 				"C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",

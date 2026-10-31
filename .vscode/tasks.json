@@ -101,6 +101,15 @@
             "args": ["submodule", "foreach", "git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
+        },
+        {
+            // Check that each submodule committed in HEAD is on its tracked branch (see .gitmodules), and how far behind it is
+            "label": "Check Submodules",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/check_submodules.py"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ],
     "inputs": [

@@ -79,7 +79,7 @@ def project_boards(project: str, boards: list[Board]) -> list[Board]:
 def board(name: str, boards: list[Board]) -> Board:
     found = next((b for b in boards if b.preset == name.removesuffix('-debug')), None)
     if found is None:
-        sys.exit(f'Unknown board "{name}"; run "scripts/build.py list" to see them')
+        sys.exit(f'Unknown board "{name}"; run "scripts/boards.py" to see them')
     return found
 
 
