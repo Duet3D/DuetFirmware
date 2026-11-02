@@ -1299,7 +1299,7 @@
     "lib/LibTinyusb/src/tinyusb/src/tusb_option.h": {"licence": "MIT", "holders": ["Ha Thach"]},
     "lib/LibTinyusb/src/tusb_config.h": {"licence": "MIT", "holders": ["Ha Thach"]},
     "lib/Qfplib-M0-full/LICENCE": {"licence": "GPL-2.0-only", "holders": ["Free Software Foundation, Inc.", "the Free Software Foundation"]},
-    "lib/Qfplib-M0-full/qfplib-m0-full_gcc.S": {"licence": "GPL-2.0-only", "holders": ["Mark Owen"]},
+    "lib/Qfplib-M0-full/qfplib-m0-full_gcc.S": {"licence": "GPL-2.0-only AND GPL-3.0-only AND GPL-1.0-or-later", "holders": ["Mark Owen"]},
     "lib/RRFLibraries/LICENSE": {"licence": "GPL-3.0-only", "holders": ["Free Software Foundation, Inc."]},
     "lib/RRFLibraries/src/General/Bitmap.h": {},
     "lib/RRFLibraries/src/General/FreelistManager.h": {},

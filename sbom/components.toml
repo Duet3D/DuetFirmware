@@ -174,6 +174,9 @@ url = "https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB"
 "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/api/sockets.c" = "BSD-3-Clause"  # "Sockets BSD-Like API module"
 "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/core/ipv4/dhcp.c" = "BSD-3-Clause"  # its permission for SICS to redistribute it
 "src/RepRapFirmware/src/Networking/LwipEthernet/Lwip/src/include/netif/ppp/ppp_impl.h" = "LicenseRef-scancode-ppp"  # lwIP's PPP code, from pppd
+# GPL-2.0-only, and also released under GPL-3.0 by permission of the copyright holder, as its header
+# says; ScanCode takes the two grants as both applying
+"lib/Qfplib-M0-full/qfplib-m0-full_gcc.S" = "GPL-2.0-only OR GPL-3.0-only"
 
 
 # Licences reviewed as compatible with the images' licence
