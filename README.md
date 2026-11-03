@@ -94,6 +94,15 @@ scripts/deploy.py duet3.local --dry-run       # show what would happen
 
 The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run the same script.
 
+`scripts/remote_control.py` runs codes and handles files on a board by hand, also standalone or with an SBC. It tab-completes the board's files and object model keys:
+
+```sh
+scripts/remote_control.py -H duet3.local info            # board, firmware and connection summary
+scripts/remote_control.py -H duet3.local code M122       # run a code and print its reply
+scripts/remote_control.py -H duet3.local model boards    # query the object model
+scripts/remote_control.py -H duet3.local put test.gcode  # upload a file to /gcodes
+```
+
 ### Bootloaders
 
 The expansion and tool boards' bootloaders can be deployed two ways:
