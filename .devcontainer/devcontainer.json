@@ -6,7 +6,9 @@
 		"dockerfile": "Dockerfile"
 	},
 	"features": {
-		"ghcr.io/jungaretti/features/ripgrep": true
+		"ghcr.io/jungaretti/features/ripgrep": true,
+		"ghcr.io/jungaretti/features/ripgrep:1": {},
+		"ghcr.io/devcontainers-extra/features/fish-apt-get:1": {}
 	},
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.
 	// "forwardPorts": [],
