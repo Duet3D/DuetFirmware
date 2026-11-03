@@ -366,3 +366,4 @@ $RECYCLE.BIN/
 !pyrightconfig.json
 .claude/
 .vscode/settings.json
+!.vscode/gdb/

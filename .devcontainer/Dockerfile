@@ -19,6 +19,7 @@ RUN apt-get update \
         cmake-curses-gui \
         clang-tidy \
         python3 \
+        python3-argcomplete \
         pipx \
         libmagic1 \
     && rm -rf /var/lib/apt/lists/* \
