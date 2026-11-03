@@ -83,7 +83,7 @@ make -j16 all                 # build everything
 
 ## Deploying to hardware
 
-`scripts/deploy.py` uploads the built firmware to a standalone (non-SBC) Duet 3 main board over HTTP. It then updates the main board and every connected CAN board that has a matching build:
+`scripts/deploy.py` uploads the built firmware to a Duet 3 main board over HTTP, standalone or with an SBC. It then updates the main board and every connected CAN board that has a matching build:
 
 ```sh
 scripts/deploy.py duet3.local                 # update every board
