@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from common import sbom
-from common.firmware import ROOT, add_board_arguments, built_presets, load_boards
+from common.firmware import ROOT, add_board_arguments, built_presets, complete, load_boards
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     parser.add_argument('--no-validate', dest='validate', action='store_false',
                         help='skip the CycloneDX schema validation, which needs cyclonedx-cli (the TR-03183-2 checks '
                              'still run)')
+    complete(parser)
     return Options(**vars(parser.parse_args(argv)))
 
 

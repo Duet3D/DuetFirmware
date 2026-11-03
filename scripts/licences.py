@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from common import licences, sbom
-from common.firmware import ROOT, add_board_arguments, built_presets, load_boards
+from common.firmware import ROOT, add_board_arguments, built_presets, complete, load_boards
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     add_board_arguments(parser)
     parser.add_argument('-d', '--debug', action='store_true', help='the Debug variants')
     parser.add_argument('-u', '--update', action='store_true', help='write what ScanCode found to sbom/licences.json')
+    complete(parser)
     return Options(**vars(parser.parse_args(argv)))
 
 
