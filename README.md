@@ -54,7 +54,7 @@ scripts/size.py                            # show the memory each built board us
 scripts/clean.py EXP3HC                    # clean a board's build trees (--purge deletes them)
 ```
 
-With [argcomplete](https://github.com/kislyuk/argcomplete) installed, the scripts tab-complete their options and the board and project names. Source the file for your shell from its startup file: `completions/duetfirmware.fish` from `config.fish`, `completions/duetfirmware.zsh` from `.zshrc` after `compinit`, or `completions/duetfirmware.bash` from `.bashrc`. The devcontainer does this for all three.
+With [argcomplete](https://github.com/kislyuk/argcomplete) installed, the scripts tab-complete their options and the board and project names. Source the file for your shell from its startup file: `scripts/completions/duetfirmware.fish` from `config.fish`, `scripts/completions/duetfirmware.zsh` from `.zshrc` after `compinit`, or `scripts/completions/duetfirmware.bash` from `.bashrc`. The devcontainer does this for all three.
 
 Or call CMake directly. Add `-debug` to a preset name for the Debug variant:
 

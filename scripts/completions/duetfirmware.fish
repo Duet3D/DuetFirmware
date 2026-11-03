@@ -12,6 +12,6 @@ function __duetfirmware_complete -a script
     $script 8>&1 9>&2 1>/dev/null 2>&1
 end
 
-for script in (path dirname (path dirname (path resolve (status filename))))/scripts/*.py
+for script in (path dirname (path dirname (path resolve (status filename))))/*.py
     complete --path $script -f -a "(__duetfirmware_complete $script)"
 end

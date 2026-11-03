@@ -92,7 +92,7 @@ def board(name: str, boards: list[Board]) -> Board:
 
 
 def complete(parser: argparse.ArgumentParser) -> None:
-    """Answer a shell's completion request if argcomplete is installed, see completions/duetfirmware.fish."""
+    """Answer a shell's completion request if argcomplete is installed, see scripts/completions/duetfirmware.fish."""
     try:
         import argcomplete
     except ImportError:
