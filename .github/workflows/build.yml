@@ -1,7 +1,8 @@
 # Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
 # devcontainer image with both make and CMake, one job per target so each board reports its own
-# pass/fail, checks the two builds' images are identical, and type checks the Python build scripts
-# with pyright.
+# pass/fail, checks the two builds' images are identical, checks the licences ScanCode finds in each
+# image against sbom/licences.json, generates and validates each image's SBOM
+# (uploaded as the sbom-<target> artifact), and type checks the Python build scripts with pyright.
 
 name: Build
 
@@ -98,6 +99,17 @@ jobs:
         with:
           submodules: recursive
 
+      # The SBOM gives Duet3D repositories git describe's version, which needs their history and
+      # tags. The checkout's clones are shallow, so fetch the commits and tags, but not the trees and
+      # files, which are much bigger; --unshallow fails on a clone that is not shallow. Each
+      # repository is fetched on its own, as recursing would fetch every submodule commit in the
+      # history, some of which are no longer on their remotes.
+      - name: Fetch history and tags for git describe
+        run: |
+          fetch='if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --no-recurse-submodules --unshallow --filter=tree:0 --tags; else git fetch -q --no-recurse-submodules --tags; fi'
+          sh -c "$fetch"
+          git submodule foreach -q --recursive "$fetch"
+
       # Boards that embed the build date and time only match when both builds share it
       - name: Set SOURCE_DATE_EPOCH
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
@@ -112,6 +124,22 @@ jobs:
 
       - name: Compare make and CMake images
         run: python3 scripts/compare_builds.py "${{ matrix.target }}"
+
+      # Fails if sbom/licences.json does not have what ScanCode finds in the image's files, a file
+      # has a licence its component's does not cover, or a licence is not compatible with the image's
+      - name: Check the licences of ${{ matrix.target }}
+        run: python3 scripts/licences.py "${{ matrix.target }}"
+
+      # The SBOM fails if the image has code that sbom/components.toml does not cover, or if the SBOM
+      # misses a field TR-03183-2 requires or is not valid CycloneDX
+      - name: Generate the SBOM of ${{ matrix.target }}
+        run: python3 scripts/sbom.py "${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ matrix.target }}
+          path: build/${{ matrix.target }}/*.cdx.json
+          if-no-files-found: error
 
   # Uses the devcontainer image so the pyright and Python versions match local development
   pyright:
