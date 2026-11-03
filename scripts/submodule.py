@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from itertools import repeat
 from pathlib import Path
 
-from common.firmware import ROOT, complete
+from common.firmware import ROOT, complete, complete_with
 
 
 @dataclass(frozen=True)
@@ -258,18 +258,32 @@ def attach(paths: Sequence[str], branch: str | None, pull: bool) -> int:
     return 0 if all(ok for ok, _ in results) else 1
 
 
+def revisions() -> list[str]:
+    """The superproject's branches and tags, for check."""
+    return ['HEAD', *git('for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes', 'refs/tags').stdout.split()]
+
+
+def branch_names() -> list[str]:
+    """The local and origin branches of the initialised submodules, for attach --branch."""
+    names: set[str] = set()
+    for s in filter(initialised, submodules()):
+        refs = git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads', 'refs/remotes/origin', cwd=s.dir).stdout
+        names.update(ref.removeprefix('origin/') for ref in refs.split())
+    return sorted(names - {'HEAD'})
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     check_parser = commands.add_parser('check', help='check each submodule is on its tracked branch')
-    check_parser.add_argument('rev', nargs='?', default='HEAD', help='the superproject revision to check (default: HEAD)')
+    complete_with(check_parser.add_argument('rev', nargs='?', default='HEAD', help='the superproject revision to check (default: HEAD)'), revisions)
     subparsers: dict[str, argparse.ArgumentParser] = {}
     for name, description in (('update', 'merge each tracked branch into the submodule'),
                               ('checkout', 'switch each submodule to its tracked branch'),
                               ('attach', 'put each submodule on a branch ending at its commit')):
         subparsers[name] = commands.add_parser(name, help=description)
-        subparsers[name].add_argument('paths', nargs='*', help='submodules to act on (default: all)')
-    subparsers['attach'].add_argument('--branch', '-b', help='prefer this branch, above the tracked one')
+        complete_with(subparsers[name].add_argument('paths', nargs='*', help='submodules to act on (default: all)'), lambda: [s.path for s in submodules()])
+    complete_with(subparsers['attach'].add_argument('--branch', '-b', help='prefer this branch, above the tracked one'), branch_names)
     subparsers['attach'].add_argument('--pull', action='store_true',
                                       help='switch to --branch wherever it ends, then fast-forward the branch '
                                            'from origin; this can change the commit')

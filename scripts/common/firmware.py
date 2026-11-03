@@ -92,7 +92,7 @@ def board(name: str, boards: list[Board]) -> Board:
 
 
 def complete(parser: argparse.ArgumentParser) -> None:
-    """Answer a shell's completion request if argcomplete is installed, see scripts/completions.fish."""
+    """Answer a shell's completion request if argcomplete is installed, see scripts/completions/duetfirmware.fish."""
     try:
         import argcomplete
     except ImportError:
@@ -104,6 +104,13 @@ def complete_with(action: argparse.Action, values: Callable[[], list[str]]) -> N
     """Have argcomplete offer these values for an argument."""
     def completer(**_: object) -> list[str]:
         return values()
+    setattr(action, 'completer', completer)
+
+
+def complete_with_prefix(action: argparse.Action, values: Callable[[str, argparse.Namespace], list[str]]) -> None:
+    """Have argcomplete offer values that depend on the word being completed and the arguments before it."""
+    def completer(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
+        return values(prefix, parsed_args)
     setattr(action, 'completer', completer)
 
 

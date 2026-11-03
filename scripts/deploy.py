@@ -41,20 +41,18 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 import re
 import sys
 import time
-import urllib.parse
-import urllib.request
-import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from common.duet import Connector, DuetError, TransportError, as_dict, as_list, open_session
 from common.firmware import BUILD, ROOT, Board, board, board_names, build, complete, complete_with, load_boards
 
 FIRMWARE_DIRECTORY = '0:/firmware/'
+REQUEST_TIMEOUT = 10  # seconds for a request other than an upload or a code
 EXPANSION_UPDATE_TIMEOUT = 180  # seconds for an expansion board to flash and restart
 MAIN_UPDATE_TIMEOUT = 120  # seconds for the main board to flash and come back on the network
 START_TIMEOUT = 30  # seconds for an update to start before it is assumed to have failed
@@ -80,75 +78,18 @@ class Options:
     dry_run: bool
 
 
-class DuetError(Exception):
-    pass
-
-
 # The main board's HTTP API
 
 
-class Duet:
-    """A session with a Duet's HTTP API (the rr_ requests)."""
+def connected_boards(duet: Connector) -> list[dict[str, object]]:
+    """The boards in the object model, main board first; verbose for the file names."""
+    return [as_dict(b) for b in as_list(duet.model('boards', 'd99v'))]
 
-    def __init__(self, host: str, password: str) -> None:
-        self.base = host if '://' in host else f'http://{host}'
-        self.password = password
-        self.headers: dict[str, str] = {}
-        self.sbc = False
 
-    def request(self, path: str, params: dict[str, str] | None = None, data: bytes | None = None,
-                timeout: float = 10) -> bytes:
-        url = f'{self.base}/{path}'
-        if params:
-            url += '?' + urllib.parse.urlencode(params)
-        headers = dict(self.headers)
-        if data is not None:
-            headers['Content-Type'] = 'application/octet-stream'
-        with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=timeout) as response:
-            return cast(bytes, response.read())
-
-    def json(self, path: str, params: dict[str, str] | None = None, data: bytes | None = None,
-             timeout: float = 10) -> dict[str, object]:
-        return cast(dict[str, object], json.loads(self.request(path, params, data, timeout)))
-
-    def connect(self) -> None:
-        reply = self.json('rr_connect', {'password': self.password, 'sessionKey': 'yes'})
-        if reply.get('err') != 0:
-            reasons = {1: 'wrong password', 2: 'no more HTTP sessions available'}
-            raise DuetError(f'cannot log in: {reasons.get(cast(int, reply.get("err")), reply)}')
-        # DSF says it is emulating the board's HTTP API when the board runs with an SBC
-        self.sbc = reply.get('isEmulated') is True
-        key = reply.get('sessionKey')
-        self.headers = {'X-Session-Key': str(key)} if key else {}
-
-    def disconnect(self) -> None:
-        try:
-            self.request('rr_disconnect')
-        except OSError:
-            pass
-
-    def boards(self) -> list[dict[str, object]]:
-        """The boards in the object model, main board first; verbose for the file names."""
-        reply = self.json('rr_model', {'key': 'boards', 'flags': 'd99v'})
-        return cast(list[dict[str, object]], reply['result'])
-
-    def state(self) -> tuple[str, int]:
-        """The main board's status and how many seconds it has been up."""
-        state = cast(dict[str, object], self.json('rr_model', {'key': 'state', 'flags': 'v'})['result'])
-        return cast(str, state.get('status')), cast(int, state.get('upTime'))
-
-    def upload(self, name: str, data: bytes) -> None:
-        params = {'name': FIRMWARE_DIRECTORY + name, 'crc32': f'{zlib.crc32(data):08x}'}
-        reply = self.json('rr_upload', params, data, timeout=120)
-        if reply.get('err') != 0:
-            raise DuetError(f'uploading {name} failed: {reply}')
-
-    def gcode(self, code: str) -> None:
-        self.request('rr_gcode', {'gcode': code})
-
-    def reply(self) -> str:
-        """The replies to G-codes sent since the last call."""
-        return self.request('rr_reply').decode(errors='replace').strip()
+def main_board_state(duet: Connector) -> tuple[str, int]:
+    """The main board's status and how many seconds it has been up."""
+    state = as_dict(duet.model('state', 'v'))
+    return cast(str, state.get('status')), cast(int, state.get('upTime'))
 
 
 # Firmware files
@@ -280,26 +221,27 @@ class Target:
     image: Image
 
 
-def check_reply(duet: Duet, what: str) -> None:
-    reply = duet.reply()
+def check_reply(reply: str, what: str) -> None:
     if 'Error' in reply:
-        raise DuetError(f'{what}: {reply}')
+        raise DuetError(f'{what}: {reply.strip()}')
 
 
 def update_command(target: Target, bootloader: bool) -> str:
     return f'M997 B{target.address}' + (' S3' if bootloader else '')
 
 
-def bootloader_id(duet: Duet, address: int) -> str | None:
+def bootloader_id(duet: Connector, address: int) -> str | None:
     """The bootloader an expansion board reports in its diagnostics."""
-    duet.reply()
-    duet.gcode(f'M122 B{address}')
-    time.sleep(DIAGNOSTICS_DELAY)
-    found = re.search(r'Bootloader ID: (.*)', duet.reply())
+    duet.replies()
+    reply = duet.send(f'M122 B{address}')
+    if not reply:
+        time.sleep(DIAGNOSTICS_DELAY)
+        reply = duet.replies()
+    found = re.search(r'Bootloader ID: (.*)', reply)
     return found[1].strip() if found else None
 
 
-def update_expansion_board(duet: Duet, target: Target, bootloader: bool) -> None:
+def update_expansion_board(duet: Connector, target: Target, bootloader: bool) -> None:
     """Update an expansion board's firmware or bootloader and wait for it to restart. The main board
     reports it as flashing, then resetting, and it may then drop out of the object model until it is
     running again."""
@@ -308,15 +250,15 @@ def update_expansion_board(duet: Duet, target: Target, bootloader: bool) -> None
     if bootloader:
         print(f'  bootloader {bootloader_id(duet, target.address) or "not reported"}')
     command = update_command(target, bootloader)
-    duet.reply()
-    duet.gcode(command)
+    duet.replies()
+    check_reply(duet.send(command), command)
     start = time.monotonic()
     started = False
     state = None
     while time.monotonic() - start < EXPANSION_UPDATE_TIMEOUT:
         time.sleep(1)
-        check_reply(duet, command)
-        board_data = next((b for b in duet.boards() if b.get('canAddress') == target.address), None)
+        check_reply(duet.replies(), command)
+        board_data = next((b for b in connected_boards(duet) if b.get('canAddress') == target.address), None)
         new_state = cast(str, board_data.get('state', 'unknown')) if board_data else 'unknown'
         if new_state != state:
             print(f'  {new_state}', flush=True)
@@ -339,27 +281,28 @@ def update_expansion_board(duet: Duet, target: Target, bootloader: bool) -> None
     raise DuetError(f'{target.name} at CAN address {target.address} did not finish updating{hint}')
 
 
-def restart_main_board(duet: Duet, name: str, command: str) -> None:
+def restart_main_board(duet: Connector, name: str, command: str) -> None:
     """Send a command that restarts the main board and wait for it to come back up, logging in again
     if it went off the network. Standalone, it goes off the network as it restarts; with an SBC, DSF
     keeps answering, and the restart shows as a change of status and its up time starting again."""
-    status, up_time = duet.state()
-    duet.reply()
-    start = time.monotonic()
+    status, up_time = main_board_state(duet)
+    duet.replies()
     started = gone = False
     try:
-        duet.gcode(command)
-    except OSError:
+        check_reply(duet.send(command), command)
+    except TransportError:
         gone = True
+    # With an SBC, sending it may have taken until the board was back
+    start = time.monotonic()
     while time.monotonic() - start < MAIN_UPDATE_TIMEOUT:
         time.sleep(1)
         try:
             if gone:
                 duet.connect()
             else:
-                check_reply(duet, command)
-            new_status, new_up_time = duet.state()
-        except OSError:
+                check_reply(duet.replies(), command)
+            new_status, new_up_time = main_board_state(duet)
+        except TransportError:
             gone = True
             new_status, new_up_time = status, up_time
         if not started and (gone or new_status != status or new_up_time < up_time):
@@ -377,27 +320,27 @@ def board_details(b: dict[str, object]) -> tuple[object, ...]:
     return (b.get('state'), b.get('firmwareVersion'), b.get('firmwareDate'))
 
 
-def unannounced_boards(duet: Duet, expected: dict[int, tuple[object, ...]]) -> list[int]:
+def unannounced_boards(duet: Connector, expected: dict[int, tuple[object, ...]]) -> list[int]:
     """The CAN addresses of the expansion boards the main board does not report as it did before it
     restarted, once they have had time to announce themselves to it."""
     start = time.monotonic()
     while True:
-        reported = {cast(int, b.get('canAddress')): board_details(b) for b in duet.boards()[1:]}
+        reported = {cast(int, b.get('canAddress')): board_details(b) for b in connected_boards(duet)[1:]}
         missing = [address for address, details in expected.items() if reported.get(address) != details]
         if not missing or time.monotonic() - start > ANNOUNCE_TIMEOUT:
             return missing
         time.sleep(2)
 
 
-def update_main_board(duet: Duet, target: Target) -> None:
+def update_main_board(duet: Connector, target: Target) -> None:
     """Update the main board, which restarts once it has written its firmware, and log in again.
     Expansion boards sometimes fail to announce themselves to the restarted main board, leaving its
     object model wrong about them; restarting the main board again makes them announce themselves."""
-    expected = {cast(int, b.get('canAddress')): board_details(b) for b in duet.boards()[1:]
+    expected = {cast(int, b.get('canAddress')): board_details(b) for b in connected_boards(duet)[1:]
                 if b.get('state') == 'running'}
     print(f'Updating {target.name}', flush=True)
     restart_main_board(duet, target.name, 'M997')
-    main = duet.boards()[0]
+    main = connected_boards(duet)[0]
     print(f'  firmware {main.get("firmwareVersion")} ({main.get("firmwareDate")})')
     for restarts in range(MAX_ANNOUNCE_RESTARTS + 1):
         missing = unannounced_boards(duet, expected)
@@ -467,10 +410,9 @@ def build_firmware(connected: list[dict[str, object]], main_address: int, iap_ke
 
 
 def deploy(options: Options, boards: list[Board]) -> int:
-    duet = Duet(options.host, options.password)
-    duet.connect()
+    duet = open_session(options.host, options.password, 'auto', REQUEST_TIMEOUT, MAIN_UPDATE_TIMEOUT)
     try:
-        connected = duet.boards()
+        connected = connected_boards(duet)
         # The IAP the main board loads to write its firmware depends on where it is read from
         iap_key = 'iapFileNameSBC' if duet.sbc else 'iapFileNameSD'
         main_address = cast(int, connected[0].get('canAddress', 0))
@@ -532,7 +474,7 @@ def deploy(options: Options, boards: list[Board]) -> int:
                 print(f'Would upload {source} to {FIRMWARE_DIRECTORY}{remote}')
                 continue
             print(f'Uploading {source} to {FIRMWARE_DIRECTORY}{remote}', flush=True)
-            duet.upload(remote, image.path.read_bytes())
+            duet.upload(FIRMWARE_DIRECTORY + remote, image.path.read_bytes())
         if options.upload_only:
             return 0
 

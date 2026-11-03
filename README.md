@@ -54,7 +54,7 @@ scripts/size.py                            # show the memory each built board us
 scripts/clean.py EXP3HC                    # clean a board's build trees (--purge deletes them)
 ```
 
-With [argcomplete](https://github.com/kislyuk/argcomplete) installed, the scripts tab-complete their options and the board and project names. Source the file for your shell from its startup file: `scripts/completions.fish` from `config.fish`, `scripts/completions.zsh` from `.zshrc` after `compinit`, or `scripts/completions.bash` from `.bashrc`. The devcontainer does this for all three.
+With [argcomplete](https://github.com/kislyuk/argcomplete) installed, the scripts tab-complete their options and the board and project names. Source the file for your shell from its startup file: `scripts/completions/duetfirmware.fish` from `config.fish`, `scripts/completions/duetfirmware.zsh` from `.zshrc` after `compinit`, or `scripts/completions/duetfirmware.bash` from `.bashrc`. The devcontainer does this for all three.
 
 Or call CMake directly. Add `-debug` to a preset name for the Debug variant:
 
@@ -83,7 +83,7 @@ make -j16 all                 # build everything
 
 ## Deploying to hardware
 
-`scripts/deploy.py` uploads the built firmware to a standalone (non-SBC) Duet 3 main board over HTTP. It then updates the main board and every connected CAN board that has a matching build:
+`scripts/deploy.py` uploads the built firmware to a Duet 3 main board over HTTP, standalone or with an SBC. It then updates the main board and every connected CAN board that has a matching build:
 
 ```sh
 scripts/deploy.py duet3.local                 # update every board
@@ -93,6 +93,15 @@ scripts/deploy.py duet3.local --dry-run       # show what would happen
 ```
 
 The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run the same script.
+
+`scripts/remote_control.py` runs codes and handles files on a board by hand, also standalone or with an SBC. It tab-completes the board's files and object model keys:
+
+```sh
+scripts/remote_control.py -H duet3.local info            # board, firmware and connection summary
+scripts/remote_control.py -H duet3.local code M122       # run a code and print its reply
+scripts/remote_control.py -H duet3.local model boards    # query the object model
+scripts/remote_control.py -H duet3.local put test.gcode  # upload a file to /gcodes
+```
 
 ### Bootloaders
 

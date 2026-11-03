@@ -14,9 +14,9 @@
 	// "forwardPorts": [],
 	"postStartCommand": {
 		"claude": ".devcontainer/claude-persist.sh",
-		"fish": "mkdir -p ~/.config/fish/conf.d && ln -sf ${containerWorkspaceFolder}/scripts/completions.fish ~/.config/fish/conf.d/duetfirmware.fish",
-		"zsh": "grep -qs scripts/completions.zsh ~/.zshrc || echo 'source ${containerWorkspaceFolder}/scripts/completions.zsh' >> ~/.zshrc",
-		"bash": "grep -qs scripts/completions.bash ~/.bashrc || echo 'source ${containerWorkspaceFolder}/scripts/completions.bash' >> ~/.bashrc"
+		"fish": "mkdir -p ~/.config/fish/conf.d && ln -sf ${containerWorkspaceFolder}/scripts/completions/duetfirmware.fish ~/.config/fish/conf.d/duetfirmware.fish",
+		"zsh": "grep -qs scripts/completions/duetfirmware.zsh ~/.zshrc || echo 'source ${containerWorkspaceFolder}/scripts/completions/duetfirmware.zsh' >> ~/.zshrc",
+		"bash": "grep -qs scripts/completions/duetfirmware.bash ~/.bashrc || echo 'source ${containerWorkspaceFolder}/scripts/completions/duetfirmware.bash' >> ~/.bashrc"
 	},
 	// Configure tool-specific properties.
 	"customizations": {

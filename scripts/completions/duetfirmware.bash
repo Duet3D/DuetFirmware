@@ -1,7 +1,7 @@
 # Tab completion for the scripts in bash, needs argcomplete: source this file from .bashrc
-# bash matches the scripts by name, so only those in this directory are run to complete
+# bash matches the scripts by name, so only those in scripts/ are run to complete
 
-_duetfirmware_scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+_duetfirmware_scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 _duetfirmware_complete() {
 	if [[ $(cd "$(dirname "$1")" 2>/dev/null && pwd -P) != "$_duetfirmware_scripts" ]]; then
