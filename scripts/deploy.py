@@ -2,11 +2,12 @@
 # pyright: strict
 """Deploy firmware to a Duet 3 main board and the boards connected to it over CAN.
 
-The main board is reached through its HTTP API, so it must be running standalone (not with an SBC).
-Its object model says which boards are connected and which firmware file each one needs. That file
-is taken from the boards' CMake builds (see scripts/build.py) and uploaded to the main board's /firmware
-directory, with the main board's SD IAP if it has been built. Then M997 updates the expansion boards
-one at a time, and finally the main board, which restarts.
+The main board is reached through its HTTP API, served by the board when it runs standalone or by
+DSF when it runs with an SBC. Its object model says which boards are connected and which firmware file
+each one needs. That file is taken from the boards' CMake builds (see scripts/build.py) and uploaded
+to the main board's /firmware directory, with the main board's SD or SBC IAP, as it is running, if
+that has been built. Then M997 updates the expansion boards one at a time, and finally the main
+board, which restarts.
 
     scripts/deploy.py duet3.local                     upload and update every board
     scripts/deploy.py duet3.local --debug             use the Debug builds
@@ -23,7 +24,7 @@ one at a time, and finally the main board, which restarts.
 
 Boards whose firmware has not been built are left alone. When several builds produce the main
 board's firmware file (Duet3_MB6HC and Duet3_MB6HC_no_SD both make Duet3Firmware_MB6HC.bin), the
-plain one is used unless --main names another.
+board's own preset (Duet3_MB6HC) is used unless --main names another.
 
 --bootloader updates the bootloaders of the expansion boards instead, over CAN (M997 S3), leaving their
 firmware and the main board alone. Each board asks for the bootloader its firmware was built for,
@@ -93,6 +94,7 @@ class Duet:
         self.base = host if '://' in host else f'http://{host}'
         self.password = password
         self.headers: dict[str, str] = {}
+        self.sbc = False
 
     def request(self, path: str, params: dict[str, str] | None = None, data: bytes | None = None,
                 timeout: float = 10) -> bytes:
@@ -114,6 +116,8 @@ class Duet:
         if reply.get('err') != 0:
             reasons = {1: 'wrong password', 2: 'no more HTTP sessions available'}
             raise DuetError(f'cannot log in: {reasons.get(cast(int, reply.get("err")), reply)}')
+        # DSF says it is emulating the board's HTTP API when the board runs with an SBC
+        self.sbc = reply.get('isEmulated') is True
         key = reply.get('sessionKey')
         self.headers = {'X-Session-Key': str(key)} if key else {}
 
@@ -127,6 +131,11 @@ class Duet:
         """The boards in the object model, main board first; verbose for the file names."""
         reply = self.json('rr_model', {'key': 'boards', 'flags': 'd99v'})
         return cast(list[dict[str, object]], reply['result'])
+
+    def state(self) -> tuple[str, int]:
+        """The main board's status and how many seconds it has been up."""
+        state = cast(dict[str, object], self.json('rr_model', {'key': 'state', 'flags': 'v'})['result'])
+        return cast(str, state.get('status')), cast(int, state.get('upTime'))
 
     def upload(self, name: str, data: bytes) -> None:
         params = {'name': FIRMWARE_DIRECTORY + name, 'crc32': f'{zlib.crc32(data):08x}'}
@@ -165,34 +174,45 @@ def built_images(boards: list[Board], debug: bool) -> dict[str, list[Image]]:
 
 
 def find_image(name: str, images: dict[str, list[Image]], preset: str | None) -> Image | None:
-    """The build of a firmware file: the named preset's image of that type if given, whatever the
-    build calls it (Duet3_CAN0 builds Duet3Firmware_MB6HC_CAN0.bin for the MB6HC), else the build whose
-    preset has the shortest name, being the board's plain variant rather than a special one."""
+    """The build of a firmware file: the named preset's file of that name, else its image of that type,
+    whatever the build calls it (Duet3_CAN0 builds Duet3Firmware_MB6HC_CAN0.bin for the MB6HC). With
+    no preset, the build whose preset has the shortest name, being likely the plain variant."""
     if preset is not None:
+        if (BUILD / preset / name).is_file():
+            return Image(BUILD / preset / name, preset)
         return next((Image(p, preset) for p in sorted((BUILD / preset).glob('*' + Path(name).suffix))), None)
     return min(images.get(name, []), key=lambda i: len(i.preset), default=None)
+
+
+IAP_PREFIXES = {'Duet3_SDiap32_': '_SD', 'Duet3_SBCiap32_': '_SBC'}
+
+
+def is_iap(file_name: str) -> bool:
+    return file_name.startswith(tuple(IAP_PREFIXES))
 
 
 def preset_for(file_name: str, boards: list[Board]) -> Board | None:
     """The preset that builds a file a board asks for, to build it before it is looked for. The files
     are named after the board's short name: Duet3Firmware_<name> is built by the RepRapFirmware or
     Duet3Expansion preset of that name less any Duet3 prefix (Duet3_MB6HC, Duet3Mini5plus, EXP3HC),
-    Duet3_SDiap32_<name> by the DuetIAP _SD preset whose name, so shortened, is or starts it
-    (iap-Duet3_MB6HC_SD, iap-Duet3Mini_SD for Mini5plus), Duet3Bootloader-<name> by the
+    Duet3_SDiap32_<name> or Duet3_SBCiap32_<name> by the DuetIAP _SD or _SBC preset whose name, so
+    shortened, is or starts it (iap-Duet3_MB6HC_SD, iap-Duet3Mini_SBC for Mini5plus), Duet3Bootloader-<name> by the
     Duet3Bootloader preset bootloader-<name>, and Duet3_CANiap32_<name> by bootloader-Duet3_<name>."""
 
-    def short(b: Board) -> str:
-        return b.preset.removeprefix('iap-').removesuffix('_SD').removeprefix('Duet3_').removeprefix('Duet3')
+    def short(b: Board, suffix: str = '') -> str:
+        return b.preset.removeprefix('iap-').removesuffix(suffix).removeprefix('Duet3_').removeprefix('Duet3')
 
     stem = Path(file_name).stem
     if stem.startswith('Duet3Firmware_'):
         name = stem.removeprefix('Duet3Firmware_')
         return next((b for b in boards if b.project in ('RepRapFirmware', 'Duet3Expansion') and short(b) == name),
                     None)
-    if stem.startswith('Duet3_SDiap32_'):
-        name = stem.removeprefix('Duet3_SDiap32_')
-        iaps = [b for b in boards if b.project == 'DuetIAP' and b.preset.endswith('_SD') and name.startswith(short(b))]
-        return max(iaps, key=lambda b: len(short(b)), default=None)
+    for prefix, suffix in IAP_PREFIXES.items():
+        if stem.startswith(prefix):
+            name = stem.removeprefix(prefix)
+            iaps = [b for b in boards
+                    if b.project == 'DuetIAP' and b.preset.endswith(suffix) and name.startswith(short(b, suffix))]
+            return max(iaps, key=lambda b: len(short(b, suffix)), default=None)
     if stem.startswith('Duet3Bootloader-'):
         preset = 'bootloader-' + stem.removeprefix('Duet3Bootloader-')
     elif stem.startswith('Duet3_CANiap32_'):
@@ -320,28 +340,36 @@ def update_expansion_board(duet: Duet, target: Target, bootloader: bool) -> None
 
 
 def restart_main_board(duet: Duet, name: str, command: str) -> None:
-    """Send a command that restarts the main board, wait for it to go off the network and come back
-    on, and log in again."""
+    """Send a command that restarts the main board and wait for it to come back up, logging in again
+    if it went off the network. Standalone, it goes off the network as it restarts; with an SBC, DSF
+    keeps answering, and the restart shows as a change of status and its up time starting again."""
+    status, up_time = duet.state()
     duet.reply()
     start = time.monotonic()
+    started = gone = False
     try:
         duet.gcode(command)
-        while True:
-            time.sleep(1)
-            check_reply(duet, command)
-            if time.monotonic() - start > START_TIMEOUT:
-                raise DuetError(f'{name} did not restart after {command}')
     except OSError:
-        pass  # it has gone off the network
-    print('  restarting', flush=True)
+        gone = True
     while time.monotonic() - start < MAIN_UPDATE_TIMEOUT:
-        time.sleep(2)
+        time.sleep(1)
         try:
-            duet.connect()
-            return
+            if gone:
+                duet.connect()
+            else:
+                check_reply(duet, command)
+            new_status, new_up_time = duet.state()
         except OSError:
-            continue
-    raise DuetError(f'{name} did not come back on the network')
+            gone = True
+            new_status, new_up_time = status, up_time
+        if not started and (gone or new_status != status or new_up_time < up_time):
+            print('  restarting', flush=True)
+            started = True
+        if not started and time.monotonic() - start > START_TIMEOUT:
+            raise DuetError(f'{name} did not restart after {command}')
+        if started and new_up_time < up_time:
+            return
+    raise DuetError(f'{name} did not come back after {command}')
 
 
 def board_details(b: dict[str, object]) -> tuple[object, ...]:
@@ -409,7 +437,7 @@ def file_preset(file_name: str, is_main: bool, options: Options, boards: list[Bo
     return found.variant(options.debug and is_firmware) if found else None
 
 
-def build_firmware(connected: list[dict[str, object]], main_address: int, options: Options,
+def build_firmware(connected: list[dict[str, object]], main_address: int, iap_key: str, options: Options,
                    boards: list[Board]) -> bool:
     """Build the firmware the boards being updated need, and the main board's SD IAP, or with
     --bootloader the bootloaders they need."""
@@ -423,7 +451,7 @@ def build_firmware(connected: list[dict[str, object]], main_address: int, option
         else:
             files = [cast(str | None, b.get('firmwareFileName'))]
         if is_main and not options.bootloader:
-            files.append(cast(str | None, b.get('iapFileNameSD')))
+            files.append(cast(str | None, b.get(iap_key)))
         for file_name in filter(None, files):
             if (preset := file_preset(file_name, is_main, options, boards)) is not None:
                 presets.append(preset)
@@ -443,6 +471,8 @@ def deploy(options: Options, boards: list[Board]) -> int:
     duet.connect()
     try:
         connected = duet.boards()
+        # The IAP the main board loads to write its firmware depends on where it is read from
+        iap_key = 'iapFileNameSBC' if duet.sbc else 'iapFileNameSD'
         main_address = cast(int, connected[0].get('canAddress', 0))
         connected = [b for b in connected if is_selected(b, main_address, options, boards)]
         if options.bootloader:
@@ -454,17 +484,18 @@ def deploy(options: Options, boards: list[Board]) -> int:
         if options.build:
             # Log in again afterwards, as the session times out while building
             duet.disconnect()
-            if not build_firmware(connected, main_address, options, boards):
+            if not build_firmware(connected, main_address, iap_key, options, boards):
                 return 1
             duet.connect()
         images = built_images(boards, options.debug)
 
         def image_for(file_name: str, is_main: bool) -> Image | None:
-            image = find_image(file_name, images, options.main if is_main and '_SDiap32_' not in file_name else None)
-            if image is None and options.dry_run and options.build:
+            # The board's own preset, so another that happens to leave a file of that name is not used
+            preset = file_preset(file_name, is_main, options, boards)
+            image = find_image(file_name, images, preset)
+            if image is None and options.dry_run and options.build and preset is not None:
                 # Not built yet, but it would have been by now
-                if (preset := file_preset(file_name, is_main, options, boards)) is not None:
-                    return Image(BUILD / preset / file_name, preset)
+                return Image(BUILD / preset / file_name, preset)
             return image
 
         targets: list[Target] = []
@@ -485,7 +516,7 @@ def deploy(options: Options, boards: list[Board]) -> int:
                 continue
             targets.append(Target(address, name, image))
             uploads.append((file_name, image))
-            iap_name = cast(str | None, b.get('iapFileNameSD'))
+            iap_name = cast(str | None, b.get(iap_key))
             if is_main and iap_name:
                 if (iap := image_for(iap_name, True)) is not None:
                     uploads.append((iap_name, iap))

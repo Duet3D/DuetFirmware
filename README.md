@@ -132,7 +132,7 @@ Every push builds each target with both make and CMake and checks that the two b
 scripts/compare_builds.py EXP3HC --build
 ```
 
-PRs (and pushes to the default branch) also check that every submodule points at a commit on the branch it tracks in [.gitmodules](.gitmodules) (`scripts/check_submodules.py`). A PR can point submodules at their unmerged PRs while they are tested together, but this check fails until they are merged and the pointers updated.
+PRs (and pushes to the default branch) also check that every submodule points at a commit on the branch it tracks in [.gitmodules](.gitmodules) (`scripts/submodule.py check`). A PR can point submodules at their unmerged PRs while they are tested together, but this check fails until they are merged and the pointers updated.
 
 ## Quality of Life Recommendations
 

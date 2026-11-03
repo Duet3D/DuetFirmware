@@ -46,13 +46,13 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 The firmware projects and libraries in `src/` and `lib/` are submodules, each tracking the branch set in [.gitmodules](.gitmodules). This repo only records which commit of each submodule to use.
 
 - Change submodule code in its own repository first: branch, commit and open a PR there.
-- Submodules check out at a detached `HEAD`, where commits are easily lost. Before editing one, switch it to its tracked branch with the **Checkout Submodule Branches** task (`git submodule foreach 'git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)'`).
+- Submodules check out at a detached `HEAD`, where commits are easily lost. Before editing one, switch it to its tracked branch with the **Checkout Submodule Branches** task (`scripts/submodule.py checkout`). To stay at the checked-out commit instead, use **Attach Submodules to Branches** (`scripts/submodule.py attach`), which switches to a branch ending at that commit, preferring the tracked one. To work on a feature branch across several submodules, **Pull Submodules to Branch** (`scripts/submodule.py attach --branch <name> --pull`) switches each submodule that has it to that branch and fast-forwards it from origin.
 - Make a feature branch in the submodule you are changing as per [Branches](#branches)
 - Push submodule commits **before** pushing the superproject commit that points at them, otherwise other people can't check it out. `git config push.recurseSubmodules check` (see the [README](README.md#git-config)) enforces this.
-- Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch. CI enforces this; check it locally with the **Check Submodules** task (`scripts/check_submodules.py`).
+- Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch. CI enforces this; check it locally with the **Check Submodules** task (`scripts/submodule.py check`).
 - Check `git status` / `git diff` before committing so you don't commit an accidental submodule change.
 - After pulling, run `git submodule update --init --recursive` (or set `submodule.recurse true`).
-- Update submodules to their tracked branches with the **Update Submodules** task (`git submodule update --remote --merge`), which merges into local work rather than discarding it. This will also any changes to the tracked branches into your feature branch. Commit the new pointers.
+- Update submodules to their tracked branches with the **Update Submodules** task (`scripts/submodule.py update`, which runs `git submodule update --remote --merge`). It merges into local work rather than discarding it, so it also merges any changes to the tracked branches into your feature branch. Commit the new pointers.
 
 ## Pull requests
 
