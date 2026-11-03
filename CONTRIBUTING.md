@@ -61,6 +61,7 @@ The firmware projects and libraries in `src/` and `lib/` are submodules, each tr
 - In the description, say what changed, why, and how you tested it (which boards were built or run on hardware). Link related issues (`Fixes #123`) and any companion submodule PRs.
 - Open a draft PR for early feedback on work in progress.
 - Make sure CI passes and the affected boards build (`scripts/build.py --all`) before requesting review.
+- After changing the scripts, run `pyright` and their tests (`python3 -m unittest discover -s tests/scripts -t .`), which need no hardware or build.
 - Address review comments with new commits during review, then tidy the history before merging. Prefer squash or rebase merges to keep `3.7-dev` linear.
 - Delete the branch after merging.
 

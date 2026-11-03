@@ -2,7 +2,7 @@
 # devcontainer image with both make and CMake, one job per target so each board reports its own
 # pass/fail, checks the two builds' images are identical, checks the licences ScanCode finds in each
 # image against sbom/licences.json, generates and validates each image's SBOM
-# (uploaded as the sbom-<target> artifact), and type checks the Python build scripts with pyright.
+# (uploaded as the sbom-<target> artifact), and type checks and tests the Python build scripts.
 
 name: Build
 
@@ -158,3 +158,7 @@ jobs:
 
       - name: Run pyright
         run: pyright
+
+      # The scripts' command lines, with the builds, git and the boards faked
+      - name: Test the scripts
+        run: python3 -m unittest discover -s tests/scripts -t .

@@ -51,7 +51,14 @@
 				},
 				"json.schemaDownload.trustedDomains": {
     				"http://cyclonedx.org/schema/": true
-				}
+				},
+				"python.testing.unittestArgs": [
+					"-v",
+					"-s",
+					"./tests",
+					"-p",
+					"test_*.py"
+				]
 			}
 		}
 	},
