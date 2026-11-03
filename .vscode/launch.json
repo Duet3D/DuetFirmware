@@ -141,6 +141,7 @@
                 "keyRemember": "pythonScript"
             }
         },
+        {
             // Names the script in .vscode/gdb with the commands for the GDB server
             "id": "gdbServerType",
             "type": "command",
