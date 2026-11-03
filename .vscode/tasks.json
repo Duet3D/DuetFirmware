@@ -8,9 +8,19 @@
             "type": "shell",
             "command": "cmake --preset ${input:board}-debug && cmake --build --preset ${input:board}-debug",
             "options": { "cwd": "${workspaceFolder}" },
+            // Not based on $gcc, which only exists once the C/C++ extension is installed
             "problemMatcher": {
-                "base": "$gcc",
-                "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:board}-debug"]
+                "owner": "gcc",
+                "source": "gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:board}-debug"],
+                "pattern": {
+                    "regexp": "^(.*?):(\\d+):(\\d*):?\\s+(?:fatal\\s+)?(warning|error):\\s+(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "message": 5
+                }
             },
             "hide": true
         },
