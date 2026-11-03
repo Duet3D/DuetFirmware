@@ -60,8 +60,8 @@
             // A submodule on a detached HEAD stays detached
             "label": "Update Submodules",
             "type": "process",
-            "command": "git",
-            "args": ["submodule", "update", "--remote", "--merge"],
+            "command": "python3",
+            "args": ["scripts/submodule.py", "update"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
         },
@@ -69,8 +69,28 @@
             // Check out each submodule's tracked branch (see .gitmodules), so changes made there are committed to a branch
             "label": "Checkout Submodule Branches",
             "type": "process",
-            "command": "git",
-            "args": ["submodule", "foreach", "git switch $(git config -f $toplevel/.gitmodules submodule.$name.branch)"],
+            "command": "python3",
+            "args": ["scripts/submodule.py", "checkout"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            // Put each submodule on a branch whose tip is the commit it has checked out, preferring the tracked branch,
+            // so its files are unchanged
+            "label": "Attach Submodules to Branches",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/submodule.py", "attach"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            // Switch each submodule that has the given branch to it and fast-forward it from origin, which can change the
+            // commit. The others are attached as above, and pulled too
+            "label": "Pull Submodules to Branch",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/submodule.py", "attach", "--branch", "${input:submoduleBranch}", "--pull"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
         },
@@ -79,7 +99,7 @@
             "label": "Check Submodules",
             "type": "process",
             "command": "python3",
-            "args": ["scripts/check_submodules.py"],
+            "args": ["scripts/submodule.py", "check"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
         }
@@ -106,6 +126,11 @@
                 "description": "Main board host name or IP address",
                 "default": "duet3.local"
             }
+        },
+        {
+            "id": "submoduleBranch",
+            "type": "promptString",
+            "description": "Branch to switch submodules to where it exists, e.g. 3.7-ch"
         },
         {
             "id": "duetPassword",
