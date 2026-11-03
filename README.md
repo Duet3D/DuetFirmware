@@ -94,9 +94,37 @@ scripts/deploy.py duet3.local --dry-run       # show what would happen
 
 The VS Code tasks **Deploy Release Firmware** and **Deploy Debug Firmware** run the same script.
 
+### Bootloaders
+
+The expansion and tool boards' bootloaders can be deployed two ways:
+
+**Over CAN**, for a board that already has a working bootloader and is running Release firmware. `--bootloader` uploads the bootloader each expansion board asks for and updates it with `M997 B<address> S3`. The board's firmware and the main board are left alone:
+
+```sh
+scripts/deploy.py duet3.local --bootloader              # every expansion board
+scripts/deploy.py duet3.local --bootloader -t EXP3HC    # only the 3HCs
+scripts/deploy.py duet3.local --bootloader --build      # build the bootloaders they need first
+```
+
+The STM32 boards (NodeTrix) cannot update their bootloader over CAN yet. A main board running as an expansion board has no bootloader. Its firmware is updated by its CAN IAP (`Duet3_CANiap32_<board>.bin`, built by the `bootloader-Duet3_*` presets), which it loads from its own SD card, so copy that file to its `/firmware` directory yourself.
+
+**Over SWD**, for a new or broken board, or an STM32 one. `scripts/flash_bootloader.py` flashes a bootloader through OpenOCD's GDB server (see [docs/debugging.md](docs/debugging.md)). It checks that the board has the right MCU, has OpenOCD clear the BOOTPROT protection the firmware puts on the bootloader, writes the bootloader with GDB, reads it back to check it, and restarts the board. GDB prints each command as it runs it:
+
+```sh
+scripts/flash_bootloader.py --help                                         # display all options
+scripts/flash_bootloader.py bootloader-SAME5x --build                      # EXP3HC, EXP1HCL, TOOL1RR, M23CL, …
+scripts/flash_bootloader.py bootloader-SAMC21 -s host.docker.internal:3333 # TOOL1LC, EXP1XD, SZP on another port
+```
+
+A board with a bootloader but no firmware fetches its firmware from the main board over CAN when it starts, so `scripts/deploy.py` can then update it as usual.
+
+The VS Code tasks **Deploy Bootloaders (CAN)** and **Flash Bootloader (SWD)** run these.
+
 ## Debugging
 
-The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. **Debug Only** attaches without rebuilding. When either session ends, the board is reset and left running. See [docs/debugging.md](docs/debugging.md) to start a GDB server for your probe.
+The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. You also pick which server it is (OpenOCD, J-Link, or pyOCD), see [docs/debugging.md](docs/debugging.md). **Debug Only** attaches without rebuilding. When either session ends, the board is reset and left running.
+
+**Flash & Debug Bootloader** does the same for a bootloader, and like `scripts/flash_bootloader.py` it needs **OpenOCD** as the GDB server. See [docs/debugging.md](docs/debugging.md) to start a GDB server for your probe.
 
 ## CI
 

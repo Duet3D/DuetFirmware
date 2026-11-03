@@ -25,6 +25,7 @@
 		"vscode": {
 			"extensions": [
 				"ms-vscode.makefile-tools",
+				"marus25.cortex-debug",
 				"mcu-debug.rtos-views",
 				"ms-vscode.cpptools",
 				"ms-vscode.cpp-devtools",
@@ -36,7 +37,8 @@
 				"aaron-bond.better-comments",
 				"everbright-it.sbomlens",
 				"github.vscode-github-actions",
-				"GitHub.vscode-pull-request-github"
+				"GitHub.vscode-pull-request-github",
+				"marus25.cortex-debug"
 			],
 			"settings": {
 				"C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
