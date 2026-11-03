@@ -1,6 +1,6 @@
 {
-  "include": ["scripts", "cmake", "docs/build-config-comparison"],
-  "executionEnvironments": [{ "root": "scripts" }, { "root": "docs/build-config-comparison" }],
+  "include": ["scripts", "cmake"],
+  "executionEnvironments": [{ "root": "scripts" }],
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict"
 }
