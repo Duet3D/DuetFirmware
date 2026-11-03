@@ -17,7 +17,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from common.firmware import BUILD, add_board_arguments, load_boards, select
+from common.firmware import BUILD, add_board_arguments, complete, load_boards, select
 from common.memory import Result, add_markdown_argument, built, print_summary
 
 
@@ -37,6 +37,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     add_board_arguments(parser)
     parser.add_argument('-d', '--debug', action='store_true', help='the Debug variants')
     add_markdown_argument(parser)
+    complete(parser)
     return Options(**vars(parser.parse_args(argv)))
 
 

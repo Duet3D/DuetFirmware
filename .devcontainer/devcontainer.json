@@ -12,7 +12,12 @@
 	// "forwardPorts": [],
 	// Use 'postCreateCommand' to run commands after the container is created.
 	"postCreateCommand": "arm-none-eabi-gcc -v",
-	"postStartCommand": ".devcontainer/claude-persist.sh",
+	"postStartCommand": {
+		"claude": ".devcontainer/claude-persist.sh",
+		"fish": "mkdir -p ~/.config/fish/conf.d && ln -sf ${containerWorkspaceFolder}/scripts/completions.fish ~/.config/fish/conf.d/duetfirmware.fish",
+		"zsh": "grep -qs scripts/completions.zsh ~/.zshrc || echo 'source ${containerWorkspaceFolder}/scripts/completions.zsh' >> ~/.zshrc",
+		"bash": "grep -qs scripts/completions.bash ~/.bashrc || echo 'source ${containerWorkspaceFolder}/scripts/completions.bash' >> ~/.bashrc"
+	},
 	// Configure tool-specific properties.
 	"customizations": {
 		"vscode": {

@@ -35,7 +35,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from common.firmware import BUILD, ROOT, Board, Elf, add_board_arguments, load_boards, read_elf, run, select
+from common.firmware import BUILD, ROOT, Board, Elf, add_board_arguments, complete, load_boards, read_elf, run, select
 
 IMAGE_SUFFIXES = ('.bin', '.hex', '.uf2')
 PREFIXES = {'Duet3Bootloader': 'bootloader-', 'DuetIAP': 'iap-'}
@@ -388,6 +388,7 @@ def parse_options(argv: Sequence[str]) -> Options:
                         help='show up to N differing byte ranges of each image (default: 8)')
     parser.add_argument('--limit', type=int, default=20, metavar='N',
                         help='list up to N of each kind of differing symbol and string, 0 for none (default: 20)')
+    complete(parser)
     ns = parser.parse_args(argv)
     if ns.clean and not ns.build:
         parser.error('--clean needs --build')

@@ -19,6 +19,7 @@ RUN apt-get update \
         cmake-curses-gui \
         clang-tidy \
         python3 \
+        python3-argcomplete \
         pipx \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/python3 /usr/local/bin/python \

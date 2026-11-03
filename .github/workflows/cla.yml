@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   CLAAssistant:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     steps:
       - name: "CLA Assistant"

@@ -14,13 +14,14 @@ from __future__ import annotations
 import argparse
 import sys
 
-from common.firmware import BUILD, load_boards, project_name
+from common.firmware import BUILD, complete, complete_with, load_boards, project_name, project_names
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('-p', '--project', dest='projects', action='append', default=[],
-                        help='only this project (repeatable)')
+    complete_with(parser.add_argument('-p', '--project', dest='projects', action='append', default=[],
+                                      help='only this project (repeatable)'), project_names)
+    complete(parser)
     wanted = {project_name(p) for p in parser.parse_args().projects}
     project = None
     for board in load_boards():

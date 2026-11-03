@@ -10,7 +10,7 @@ import json
 import struct
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple, cast
@@ -68,6 +68,14 @@ def project_name(name: str) -> str:
     return ALIASES.get(name.lower(), name)
 
 
+def board_names() -> list[str]:
+    return [b.preset for b in load_boards()]
+
+
+def project_names() -> list[str]:
+    return [*ALIASES, *ALIASES.values()]
+
+
 def project_boards(project: str, boards: list[Board]) -> list[Board]:
     matches = [b for b in boards if b.project == project]
     if not matches:
@@ -83,14 +91,31 @@ def board(name: str, boards: list[Board]) -> Board:
     return found
 
 
+def complete(parser: argparse.ArgumentParser) -> None:
+    """Answer a shell's completion request if argcomplete is installed, see scripts/completions.fish."""
+    try:
+        import argcomplete
+    except ImportError:
+        return
+    argcomplete.autocomplete(parser)
+
+
+def complete_with(action: argparse.Action, values: Callable[[], list[str]]) -> None:
+    """Have argcomplete offer these values for an argument."""
+    def completer(**_: object) -> list[str]:
+        return values()
+    setattr(action, 'completer', completer)
+
+
 def add_board_arguments(parser: argparse.ArgumentParser) -> None:
     """The arguments that choose boards: names, --project, --all and --exclude."""
-    parser.add_argument('boards', nargs='*', help='board presets, e.g. EXP3HC or bootloader-SAMC21')
-    parser.add_argument('-p', '--project', dest='projects', action='append', default=[],
-                        help='every board of a project (repeatable)')
+    complete_with(parser.add_argument('boards', nargs='*', help='board presets, e.g. EXP3HC or bootloader-SAMC21'), board_names)
+    complete_with(parser.add_argument('-p', '--project', dest='projects', action='append', default=[],
+                                      help='every board of a project (repeatable)'), project_names)
     parser.add_argument('-a', '--all', action='store_true', help='every board of every project')
-    parser.add_argument('-x', '--exclude', action='append', default=[], metavar='BOARD_OR_PROJECT',
-                        help='leave out a board or a whole project (repeatable)')
+    complete_with(parser.add_argument('-x', '--exclude', action='append', default=[], metavar='BOARD_OR_PROJECT',
+                                      help='leave out a board or a whole project (repeatable)'),
+                  lambda: board_names() + project_names())
 
 
 def select(boards: list[Board], names: list[str], projects: list[str], all: bool,
