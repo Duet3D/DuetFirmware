@@ -32,8 +32,17 @@
             "args": ["scripts/flash_bootloader.py", "${input:bootloader}", "--debug", "--build", "--server", "${input:gdbServer}"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": {
-                "base": "$gcc",
-                "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:bootloader}-debug"]
+                "owner": "gcc",
+                "source": "gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/${input:bootloader}-debug"],
+                "pattern": {
+                    "regexp": "^(.*?):(\\d+):(\\d*):?\\s+(?:fatal\\s+)?(warning|error):\\s+(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "message": 5
+                }
             },
             "hide": true
         },
