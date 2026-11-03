@@ -150,6 +150,18 @@ def select(boards: list[Board], names: list[str], projects: list[str], all: bool
     return selected
 
 
+def built_presets(boards: list[Board], names: list[str], projects: list[str], all: bool, exclude: list[str],
+                  debug: bool) -> list[str]:
+    """The presets of the boards asked for, or of every built board if none are."""
+    named = all or names or projects
+    presets = [b.variant(debug) for b in select(boards, names, projects, all or not named, exclude)]
+    if not named:
+        presets = [p for p in presets if any((BUILD / p).glob('*.elf'))]
+        if not presets:
+            sys.exit('No board has been built')
+    return presets
+
+
 def run(command: Sequence[str], env: dict[str, str] | None = None) -> bool:
     print('+', ' '.join(command), flush=True)
     return subprocess.run(command, cwd=ROOT, env=env).returncode == 0

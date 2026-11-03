@@ -129,6 +129,30 @@ A board with a bootloader but no firmware fetches its firmware from the main boa
 
 The VS Code tasks **Deploy Bootloaders (CAN)** and **Flash Bootloader (SWD)** run these.
 
+## SBOM
+
+Every firmware image has a Software Bill of Materials (SBOM) for the Cyber Resilience Act: CycloneDX 1.7 JSON with the fields BSI TR-03183-2 requires. It lists what is linked into the image, including vendored code and the toolchain's libraries. After building with CMake, use the following command to generate the SBOM next to the image, e.g. `build/EXP3HC/Duet3Firmware_EXP3HC.cdx.json`:
+
+```sh
+scripts/sbom.py EXP3HC   # one board
+scripts/sbom.py          # every built board
+```
+
+[sbom/components.toml](sbom/components.toml) describes which component each file belongs to, who supplies it and where to find its version. **This file must be updated manually when adding a new library or vendored code.**
+
+### Licences
+
+Licences and copyright holders come from [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit), which scans the files compiled into each image. The results are committed in [sbom/licences.json](sbom/licences.json). After changing code or submodules, update it and review the diff:
+
+```sh
+scripts/licences.py --update  # scan every built board and update sbom/licences.json
+scripts/licences.py EXP3HC    # check it is up to date for one board (CI does this)
+```
+
+If ScanCode got the licence wrong, correct it in `[files]` in `components.toml`, with a comment saying why. Results are cached in `build/licence-scan.json`, so only changed files are rescanned.
+
+Licence incompatibilities are verified using [licomp-toolkit](https://github.com/hesa/licomp-toolkit). Record reviewed exceptions in `[compatibility]` in [components.toml](./sbom/components.toml).
+
 ## Debugging
 
 The **Build, Flash & Debug** launch configuration builds the Debug preset for the board you pick, flashes it through a GDB server, and starts debugging. The default server address is `host.docker.internal:2331`, which reaches a GDB server running on the host outside the container. You also pick which server it is (OpenOCD, J-Link, or pyOCD), see [docs/debugging.md](docs/debugging.md). **Debug Only** attaches without rebuilding. When either session ends, the board is reset and left running.
@@ -137,7 +161,7 @@ The **Build, Flash & Debug** launch configuration builds the Debug preset for th
 
 ## CI
 
-Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It also type-checks the Python scripts with pyright. To run the comparison locally:
+Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It checks each image's licences, then generates and validates its SBOM and uploads it as the `sbom-<target>` artifact. It also type-checks the Python scripts with pyright. To run the comparison locally:
 
 ```sh
 scripts/compare_builds.py EXP3HC --build

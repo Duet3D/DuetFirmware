@@ -6,14 +6,12 @@
 		"dockerfile": "Dockerfile"
 	},
 	"features": {
-		"ghcr.io/jungaretti/features/ripgrep": true,
 		"ghcr.io/jungaretti/features/ripgrep:1": {},
-		"ghcr.io/devcontainers-extra/features/fish-apt-get:1": {}
+		"ghcr.io/devcontainers-extra/features/fish-apt-get:1": {},
+		"ghcr.io/devcontainers/features/github-cli": {}
 	},
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.
 	// "forwardPorts": [],
-	// Use 'postCreateCommand' to run commands after the container is created.
-	"postCreateCommand": "arm-none-eabi-gcc -v",
 	"postStartCommand": {
 		"claude": ".devcontainer/claude-persist.sh",
 		"fish": "mkdir -p ~/.config/fish/conf.d && ln -sf ${containerWorkspaceFolder}/scripts/completions/duetfirmware.fish ~/.config/fish/conf.d/duetfirmware.fish",
@@ -51,6 +49,9 @@
 				"makefile.dryrunSwitches": ["--always-make", "--keep-going", "--print-directory", "-j1"],
 				"markdown.copyFiles.destination": {
 					"**/*.md": "/docs/images/${fileName}"
+				},
+				"json.schemaDownload.trustedDomains": {
+    				"http://cyclonedx.org/schema/": true
 				}
 			}
 		}
