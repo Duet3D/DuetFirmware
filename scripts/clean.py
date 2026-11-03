@@ -18,7 +18,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from common.firmware import BUILD, ROOT, add_board_arguments, load_boards, run, select
+from common.firmware import BUILD, ROOT, add_board_arguments, complete, load_boards, run, select
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_board_arguments(parser)
     parser.add_argument('--purge', action='store_true', help='delete the build trees instead of cleaning them')
+    complete(parser)
     return Options(**vars(parser.parse_args(argv)))
 
 

@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from common.firmware import BUILD, Board, board, build, load_boards
+from common.firmware import BUILD, Board, board, board_names, build, complete, complete_with, load_boards
 
 FIRMWARE_DIRECTORY = '0:/firmware/'
 EXPANSION_UPDATE_TIMEOUT = 180  # seconds for an expansion board to flash and restart
@@ -450,15 +450,16 @@ def parse_options(argv: list[str]) -> Options:
     parser.add_argument('-d', '--debug', action='store_true', help='deploy the Debug builds')
     parser.add_argument('-b', '--board', dest='addresses', type=int, action='append', default=[], metavar='ADDRESS',
                         help='only update the board at this CAN address (repeatable; the main board is 0)')
-    parser.add_argument('-t', '--type', dest='types', action='append', default=[], metavar='TYPE',
-                        help='only update boards of this type, e.g. EXP1HCL or Duet3_MB6HC (repeatable; '
-                             'with --board, boards matching either are updated)')
-    parser.add_argument('-m', '--main', metavar='PRESET', help="the build to use for the main board's firmware")
+    complete_with(parser.add_argument('-t', '--type', dest='types', action='append', default=[], metavar='TYPE',
+                                      help='only update boards of this type, e.g. EXP1HCL or Duet3_MB6HC (repeatable; '
+                                           'with --board, boards matching either are updated)'), board_names)
+    complete_with(parser.add_argument('-m', '--main', metavar='PRESET', help="the build to use for the main board's firmware"), board_names)
     parser.add_argument('-u', '--upload-only', action='store_true', help='upload the files but do not update the boards')
     parser.add_argument('--build', action='store_true', help='build the firmware the boards need first')
     parser.add_argument('-c', '--clean', action='store_true', help='clean the build trees before building (implies --build)')
     parser.add_argument('-n', '--dry-run', action='store_true',
                         help='show what would be built, uploaded and updated, without doing it')
+    complete(parser)
     ns = parser.parse_args(argv)
     return Options(
         host=cast(str, ns.host),

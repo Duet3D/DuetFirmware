@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from itertools import repeat
 from pathlib import Path
 
-from common.firmware import ROOT
+from common.firmware import ROOT, complete
 
 
 @dataclass(frozen=True)
@@ -273,6 +273,7 @@ def main(argv: Sequence[str]) -> int:
     subparsers['attach'].add_argument('--pull', action='store_true',
                                       help='switch to --branch wherever it ends, then fast-forward the branch '
                                            'from origin; this can change the commit')
+    complete(parser)
     args = parser.parse_args(argv)
 
     if args.command == 'check':

@@ -24,7 +24,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from common.firmware import add_board_arguments, build, load_boards, select
+from common.firmware import add_board_arguments, build, complete, load_boards, select
 from common.memory import Result, add_markdown_argument, built, print_summary
 
 
@@ -55,6 +55,7 @@ def parse_options(argv: Sequence[str]) -> Options:
     parser.add_argument('-f', '--fresh', action='store_true', help='reconfigure from scratch')
     parser.add_argument('-c', '--clean', action='store_true', help='clean each build tree before building it')
     add_markdown_argument(parser)
+    complete(parser)
     return Options(**vars(parser.parse_args(argv)))
 
 
