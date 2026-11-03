@@ -1,7 +1,7 @@
 # Tab completion for the scripts in zsh, needs argcomplete and compinit: source this file from .zshrc
-# zsh matches the scripts by name, so only those in this directory are run to complete
+# zsh matches the scripts by name, so only those in scripts/ are run to complete
 
-typeset -g _duetfirmware_scripts=${${(%):-%x}:A:h}
+typeset -g _duetfirmware_scripts=${${(%):-%x}:A:h:h}/scripts
 
 _duetfirmware_complete() {
 	[[ ${words[1]:A:h} == $_duetfirmware_scripts ]] || return 1

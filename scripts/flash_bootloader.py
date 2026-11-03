@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from common.firmware import BUILD, Board, board, build, load_boards, read_elf, run
+from common.firmware import BUILD, Board, board, build, complete, complete_with, load_boards, read_elf, run
 
 DEFAULT_SERVER = 'host.docker.internal:2331'
 BOOTLOADER_SIZE = 0x4000  # the flash the firmware leaves for the bootloader
@@ -72,6 +72,13 @@ MCUS = {
     'STM32H5': Mcu(0x08000000, f'{CPU_PART} == 0xD21 && ({STM32_DEV_ID} == 0x474 || {STM32_DEV_ID} == 0x478'
                                f' || {STM32_DEV_ID} == 0x484)', None),
 }
+
+
+def bootloaders(boards: list[Board]) -> list[Board]:
+    """The bootloader presets. The Duet3Bootloader project also builds the main boards' CAN IAPs, which run
+    from RAM. The bootloader inputs in .vscode/launch.json and .vscode/tasks.json pick the presets the same
+    way: keep them in step."""
+    return [b for b in boards if b.project == 'Duet3Bootloader' and b.mcu in MCUS and 'CAN IAP' not in b.display]
 
 
 def bootloader_image(b: Board, mcu: Mcu, debug: bool) -> tuple[Path, int]:
@@ -128,12 +135,13 @@ def gdb_commands(server: str, b: Board, mcu: Mcu, image: Path, address: int, wor
 
 def parse_options(argv: list[str]) -> Options:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('preset', help='the bootloader preset, e.g. bootloader-SAME5x')
+    complete_with(parser.add_argument('preset', help='the bootloader preset, e.g. bootloader-SAME5x'), lambda: [b.preset for b in bootloaders(load_boards())])
     parser.add_argument('-s', '--server', default=DEFAULT_SERVER,
                         help=f"OpenOCD's GDB server as host:port (default: {DEFAULT_SERVER})")
     parser.add_argument('-d', '--debug', action='store_true', help='flash the Debug build')
     parser.add_argument('--build', action='store_true', help='build the bootloader first')
     parser.add_argument('-c', '--clean', action='store_true', help='clean its build tree before building (implies --build)')
+    complete(parser)
     ns = parser.parse_args(argv)
     preset = cast(str, ns.preset)
     return Options(
@@ -149,11 +157,8 @@ def main() -> int:
     options = parse_options(sys.argv[1:])
     boards = load_boards()
     b = board(options.preset, boards)
-    # The Duet3Bootloader project also builds the main boards' CAN IAPs, which run from RAM. The bootloader
-    # inputs in .vscode/launch.json and .vscode/tasks.json pick the presets the same way: keep them in step
-    bootloaders = [x for x in boards if x.project == 'Duet3Bootloader' and x.mcu in MCUS and 'CAN IAP' not in x.display]
-    if b not in bootloaders:
-        sys.exit(f'{b.preset} is not a bootloader; the bootloaders are {", ".join(x.preset for x in bootloaders)}')
+    if b not in bootloaders(boards):
+        sys.exit(f'{b.preset} is not a bootloader; the bootloaders are {", ".join(x.preset for x in bootloaders(boards))}')
     mcu = MCUS[b.mcu]
     if options.build and not build(b.variant(options.debug), clean=options.clean):
         sys.exit(f'Building {b.variant(options.debug)} failed')
