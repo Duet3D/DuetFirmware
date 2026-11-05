@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -30,6 +31,8 @@ class SubmoduleTest(TestCase):
             (['branch', 'feat/x', '-a'], 'branch', ('feat/x', [], False)),
             (['branch', 'feat/x', '--modified'], 'branch', ('feat/x', [], True)),
             (['branch', 'feat/x', '-m'], 'branch', ('feat/x', [], True)),
+            (['pr'], 'pr', ([], None, None, False)),
+            (['pr', 'lib/CANlib', '-b', 'fix/x', '--base', '3.8-dev', '--draft'], 'pr', (['lib/CANlib'], 'fix/x', '3.8-dev', True)),
         ]
         for argv, command, args in cases:
             with self.subTest(argv=argv), patch.object(submodule, command, return_value=3) as mocked:
@@ -148,3 +151,152 @@ class BranchTest(TestCase):
         with patch.object(submodule, 'submodules', return_value=[clean, taken]), redirect_stdout(io.StringIO()):
             self.assertEqual(submodule.branch('feat/x', [], False), 1)
         self.assertEqual(self.current(clean), 'feat/x')
+
+
+class PrTest(TestCase):
+    """A real superproject with two submodule repositories in it, each with an origin, and a stand-in for gh."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.top = Path(directory.name)
+        self.bin = self.top / 'bin'
+        self.bin.mkdir()
+        settings = patch.dict(os.environ, {
+            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUTHOR_NAME': 'Dev', 'GIT_AUTHOR_EMAIL': 'd@e.v',
+            'GIT_COMMITTER_NAME': 'Dev', 'GIT_COMMITTER_EMAIL': 'd@e.v', 'PATH': f'{self.bin}{os.pathsep}{os.environ["PATH"]}'})
+        settings.start()
+        self.addCleanup(settings.stop)
+        self.root = self.repository('work', 'DuetFirmware')
+        self.can = self.repository('work/lib/CANlib', 'CANlib')
+        self.rrf = self.repository('work/src/RepRapFirmware', 'RepRapFirmware')
+        (self.root / '.gitmodules').write_text(''.join(
+            f'[submodule "{path}"]\n\tpath = {path}\n\turl = https://github.com/Duet3D/{path.split("/")[1]}.git\n\tbranch = 3.7-dev\n'
+            for path in ('lib/CANlib', 'src/RepRapFirmware')))
+        run('add', '.gitmodules', cwd=self.root)
+        for path, repository in (('lib/CANlib', self.can), ('src/RepRapFirmware', self.rrf)):
+            run('update-index', '--add', '--cacheinfo', f'160000,{run("rev-parse", "HEAD", cwd=repository)},{path}', cwd=self.root)
+        run('commit', '--quiet', '-m', 'pins', cwd=self.root)
+        run('push', '--quiet', 'origin', '3.7-dev', cwd=self.root)
+        patcher = patch.object(submodule, 'ROOT', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.gh('exit 1')
+
+    def repository(self, location: str, name: str) -> Path:
+        origin = self.top / f'{name}.git'
+        origin.mkdir()
+        run('init', '--quiet', '--bare', '--initial-branch=3.7-dev', cwd=origin)
+        path = self.top / location
+        path.mkdir(parents=True)
+        run('init', '--quiet', '--initial-branch=3.7-dev', cwd=path)
+        run('remote', 'add', 'origin', str(origin), cwd=path)
+        run('commit', '--quiet', '--allow-empty', '-m', 'first', cwd=path)
+        run('push', '--quiet', 'origin', '3.7-dev', cwd=path)
+        return path
+
+    def gh(self, view: str) -> None:
+        """Stands in for gh, which writes its arguments to a file and does this for gh pr view."""
+        path = self.bin / 'gh'
+        path.write_text(f'#!/bin/sh\necho "$@" >> {self.top / "gh.log"}\nif [ "$2" = view ]; then {view}; fi\n')
+        path.chmod(0o755)
+
+    def gh_calls(self) -> list[str]:
+        log = self.top / 'gh.log'
+        return log.read_text().splitlines() if log.exists() else []
+
+    def commit_on(self, repository: Path, branch: str = 'fix/buzzer') -> str:
+        run('switch', '--quiet', '--create', branch, cwd=repository)
+        run('commit', '--quiet', '--allow-empty', '-m', 'fix', cwd=repository)
+        return run('rev-parse', 'HEAD', cwd=repository)
+
+    def pr(self, *argv: str) -> int:
+        with redirect_stdout(io.StringIO()):
+            return submodule.main(['pr', *argv])
+
+    def test_pushes_the_submodule_commits_the_pin_and_opens_the_pr(self) -> None:
+        commit = self.commit_on(self.rrf)
+        self.assertEqual(self.pr(), 0)
+        self.assertEqual(run('rev-parse', 'origin/fix/buzzer', cwd=self.rrf), commit)
+        self.assertEqual(run('branch', '--show-current', cwd=self.root), 'fix/buzzer')
+        self.assertEqual(run('ls-tree', 'origin/fix/buzzer', 'src/RepRapFirmware', cwd=self.root).split()[2], commit)
+        self.assertEqual(run('log', '-1', '--format=%s', cwd=self.root), 'chore: update RepRapFirmware')
+        self.assertEqual(self.gh_calls()[-1], 'pr create --base 3.7-dev --head fix/buzzer --fill')
+
+    def test_commits_the_pins_of_several_submodules_together(self) -> None:
+        pins = {'lib/CANlib': self.commit_on(self.can), 'src/RepRapFirmware': self.commit_on(self.rrf)}
+        self.assertEqual(self.pr(), 0)
+        for path, commit in pins.items():
+            self.assertEqual(run('ls-tree', 'HEAD', path, cwd=self.root).split()[2], commit)
+        self.assertEqual(run('rev-list', '--count', 'origin/3.7-dev..HEAD', cwd=self.root), '1')
+
+    def test_commits_only_the_pins(self) -> None:
+        self.commit_on(self.rrf)
+        (self.root / 'staged.txt').write_text('not part of this\n')
+        run('add', 'staged.txt', cwd=self.root)
+        self.assertEqual(self.pr(), 0)
+        self.assertEqual(run('show', '--name-only', '--format=', 'HEAD', cwd=self.root), 'src/RepRapFirmware')
+
+    def test_running_again_updates_the_pr(self) -> None:
+        self.commit_on(self.rrf)
+        self.pr()
+        self.gh('echo https://example.com/pr/1')
+        run('commit', '--quiet', '--allow-empty', '-m', 'more', cwd=self.rrf)
+        self.assertEqual(self.pr(), 0)
+        self.assertEqual(run('rev-parse', 'origin/fix/buzzer', cwd=self.rrf), run('rev-parse', 'HEAD', cwd=self.rrf))
+        self.assertEqual(run('ls-tree', 'origin/fix/buzzer', 'src/RepRapFirmware', cwd=self.root).split()[2], run('rev-parse', 'HEAD', cwd=self.rrf))
+        self.assertEqual(len([c for c in self.gh_calls() if c.startswith('pr create')]), 1)
+
+    def test_a_change_only_to_duetfirmware_needs_only_its_branch(self) -> None:
+        run('switch', '--quiet', '--create', 'chore/build-script', cwd=self.root)
+        run('commit', '--quiet', '--allow-empty', '-m', 'change', cwd=self.root)
+        self.assertEqual(self.pr(), 0)
+        self.assertEqual(self.gh_calls()[-1], 'pr create --base 3.7-dev --head chore/build-script --fill')
+
+    def test_options(self) -> None:
+        self.commit_on(self.rrf)
+        self.assertEqual(self.pr('-b', 'other', '--base', '3.8-dev', '--draft'), 0)
+        self.assertEqual(self.gh_calls()[-1], 'pr create --base 3.8-dev --head other --fill --draft')
+
+    def test_without_gh_says_where_to_open_it(self) -> None:
+        self.commit_on(self.rrf)
+        out = io.StringIO()
+        with patch.object(submodule.shutil, 'which', return_value=None), redirect_stdout(out):
+            self.assertEqual(submodule.main(['pr']), 0)
+        self.assertIn('/compare/3.7-dev...fix/buzzer?expand=1', out.getvalue())
+
+    def test_what_stops_it(self) -> None:
+        def on_tracked() -> None:
+            run('commit', '--quiet', '--allow-empty', '-m', 'on the tracked branch', cwd=self.rrf)
+
+        def detached() -> None:
+            on_tracked()
+            run('switch', '--quiet', '--detach', cwd=self.rrf)
+
+        def uncommitted() -> None:
+            self.commit_on(self.rrf)
+            (self.rrf / 'new.txt').write_text('new\n')
+
+        def different_branches() -> None:
+            self.commit_on(self.rrf, 'fix/a')
+            self.commit_on(self.can, 'fix/b')
+
+        for setup, error in ((on_tracked, 'on 3.7-dev, not a feature branch'), (detached, 'a detached HEAD'), (uncommitted, 'uncommitted changes'),
+                             (different_branches, 'use --branch'), (lambda: None, 'Nothing to open a PR for')):
+            with self.subTest(error=error):
+                self.setUp()
+                setup()
+                head = run('rev-parse', 'HEAD', cwd=self.root)
+                with self.assertRaisesRegex(SystemExit, error):
+                    self.pr()
+                self.assertEqual(run('rev-parse', 'HEAD', cwd=self.root), head)
+                self.assertEqual(run('branch', '--show-current', cwd=self.root), '3.7-dev')
+                self.assertEqual(self.gh_calls(), [])
+
+    def test_a_refused_push_stops_before_the_pin_is_committed(self) -> None:
+        self.commit_on(self.rrf)
+        run('remote', 'set-url', 'origin', str(self.top / 'missing.git'), cwd=self.rrf)
+        head = run('rev-parse', 'HEAD', cwd=self.root)
+        with self.assertRaisesRegex(SystemExit, 'Cannot push src/RepRapFirmware'):
+            self.pr()
+        self.assertEqual(run('rev-parse', 'HEAD', cwd=self.root), head)

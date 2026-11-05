@@ -1,0 +1,52 @@
+# Runs scripts/internal/pr_bot.py, which opens and links submodule PRs and bumps the version branches, as
+# docs/PR Workflow Plan.md describes. It only does what is due, so runs may overlap in what starts
+# them: the schedule is what notices commits to the submodules, as they have no workflows of their
+# own, and the other events only save waiting for it.
+#
+# A build starting or finishing wakes the bot, so a new PR or a finished bump is seen straight away.
+# Builds of PRs from forks count, and workflow_run gives those runs the App's key too. That is safe
+# only as the code run is always the default branch's, the bot never runs anything from a PR, and it
+# reads nothing from the event. Keep all three true.
+
+name: PR bot
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Build]
+    types: [requested, completed]
+
+permissions: {}
+
+# Never cancelled, as a run may be part way through pushing
+concurrency:
+  group: pr-bot
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Does nothing until the GitHub App is set up
+    if: vars.PR_BOT_APP_ID != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ vars.PR_BOT_APP_ID }}
+          private-key: ${{ secrets.PR_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref }}
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Run the bot
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_BOT_NAME: ${{ steps.app.outputs.app-slug }}[bot]
+          PYTHONPATH: scripts
+        run: python3 scripts/internal/pr_bot.py

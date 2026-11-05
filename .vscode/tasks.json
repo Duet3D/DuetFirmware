@@ -122,6 +122,16 @@
             "problemMatcher": []
         },
         {
+            // Push the submodules' feature branches, commit their pins on a DuetFirmware branch and open a PR for it, from
+            // which the bot opens the submodules' PRs
+            "label": "Open Pull Request",
+            "type": "process",
+            "command": "python3",
+            "args": ["scripts/submodule.py", "pr"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             // Put each submodule on a branch whose tip is the commit it has checked out, preferring the tracked branch,
             // so its files are unchanged
             "label": "Attach Submodules to Branches",

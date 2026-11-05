@@ -2,7 +2,7 @@
 
 Open every PR in DuetFirmware, however many repos it touches. A bot opens and links the submodule PRs it needs, and the DuetFirmware PR cannot merge until they have merged. When a tracked submodule branch moves, the DuetFirmware branches that track it are bumped automatically.
 
-This is a proposal and none of it is built yet. It assumes DuetFirmware is public, so that anyone can open a PR there. Branch names below are made up.
+The bot, automatic bumps and `scripts/submodule.py pr` are written but do nothing until the GitHub App exists: see [Setting it up](#setting-it-up). This assumes DuetFirmware is public, so that anyone can open a PR there. Branch names below are made up.
 
 ## Every change follows this path
 
@@ -85,9 +85,30 @@ Repos tracking `dev` or `master` can be shared by several versions. A PR builds 
 
 Contributors without push access can open a PR in a submodule as they do today. A maintainer then opens the DuetFirmware PR pinning that commit, and the bot links the existing PR instead of opening a new one.
 
+## Setting it up
+
+These need an organisation owner, in this order.
+
+1. **Make DuetFirmware public**, and make its `devcontainer` package public.
+2. **Merge this work to the default branch.** Scheduled workflows only run from there.
+3. **Create a GitHub App** with these repository permissions, and install it on DuetFirmware and the 12 submodule repos. It does not need webhooks.
+
+   | Permission | Access | Used for |
+   | --- | --- | --- |
+   | Contents | Read and write | Pushing pins and bumps |
+   | Pull requests | Read and write | Opening and linking PRs, and merging DuetFirmware PRs |
+   | Issues | Read and write | The issue for a long pause |
+   | Commit statuses | Read and write | Build results on submodule PRs |
+   | Actions | Read | Reading build results |
+   | Workflows | Read and write | Merging a version branch that changed `.github` into a PR branch |
+
+4. **Add the App to DuetFirmware:** its ID as the variable `PR_BOT_APP_ID`, and its private key as the secret `PR_BOT_PRIVATE_KEY`. The bot starts on its next scheduled run, so bumps begin here.
+5. **In DuetFirmware's settings**, allow auto-merge and squash merging.
+6. **Add a branch rule on `*-dev`** requiring the `build-ok` and `submodules` checks, with the App as the only bypass. Do not require approvals there: the bot asks for an approval itself when a PR changes more than pins.
+
 ## Delivery order
 
-1. Make DuetFirmware public, and stop the build running twice on PRs. Cache ccache and ScanCode results, because every PR now builds here.
+1. Make DuetFirmware public, and stop the build running twice on PRs. Cache ccache and ScanCode results, because every PR now builds here. The CMake build uses ccache, and the make build does not.
 2. Add the GitHub App and automatic bumps. These cover every commit, including direct pushes, and change nobody's workflow.
 3. Require the PR build and `Submodules` on version branches, with the bot as the only bypass.
 4. Add the bot that opens and links submodule PRs, posts build results, moves and updates pins, resolves pin conflicts and pauses bumps. Add `scripts/submodule.py pr`.

@@ -9,6 +9,9 @@
     scripts/submodule.py attach         put each submodule on a branch ending at the commit it has checked out
         [-b BRANCH] [--pull]            preferring BRANCH; with --pull, switch to BRANCH wherever it ends and
                                         fast-forward from origin
+    scripts/submodule.py pr             push the submodules' branches, commit their pins on a DuetFirmware branch
+        [-b BRANCH] [--base VERSION]    of the same name, and open a PR for it, from which the bot opens the
+        [--draft]                       submodules' PRs (docs/PR Workflow Plan.md)
     scripts/submodule.py branch NAME    create branch NAME at the commit each submodule has checked out, and switch
         (PATH... | --all | --modified)  to it, keeping uncommitted changes; in the submodules named, all of them, or
                                         those with uncommitted changes
@@ -22,6 +25,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,8 +51,8 @@ class Submodule:
         return ROOT / self.path
 
 
-def git(*args: str, cwd: str | os.PathLike[str] = ROOT) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True)
+def git(*args: str, cwd: str | os.PathLike[str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(['git', *args], cwd=ROOT if cwd is None else cwd, capture_output=True, text=True)
 
 
 def submodules(rev: str | None = None, paths: Sequence[str] = ()) -> list[Submodule]:
@@ -297,6 +302,116 @@ def branch(name: str, paths: Sequence[str], modified: bool) -> int:
     return 0 if all(ok for ok, _ in results) else 1
 
 
+# pr
+
+VERSION_BRANCH = re.compile(r'[0-9]+(\.[0-9]+)*-dev')
+DUETFIRMWARE = 'https://github.com/Duet3D/DuetFirmware'
+
+
+def head_commit(cwd: Path) -> str:
+    return git('rev-parse', 'HEAD', cwd=cwd).stdout.strip()
+
+
+def current_branch(cwd: Path | None = None) -> str | None:
+    return git('symbolic-ref', '--quiet', '--short', 'HEAD', cwd=cwd).stdout.strip() or None
+
+
+def is_feature_branch(branch: str | None, s: Submodule) -> bool:
+    return branch is not None and branch != s.branch
+
+
+def base_of(name: str) -> str:
+    """The version branch that the superproject's HEAD is closest to."""
+    if VERSION_BRANCH.fullmatch(name):
+        return name
+    refs = git('for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin').stdout.split()
+    versions = [ref for ref in refs if VERSION_BRANCH.fullmatch(ref)]
+    if not versions:
+        sys.exit('Cannot tell which version this is for: use --base')
+    return min(versions, key=lambda v: int(git('rev-list', '--count', f'origin/{v}..HEAD').stdout))
+
+
+def changed_submodules(paths: Sequence[str]) -> tuple[list[Submodule], list[Submodule]]:
+    """The submodules whose commit differs from the superproject's pin, and those of them and the
+    others that are on a feature branch, which is what there is to push. Exits if one cannot be used."""
+    pins = committed('HEAD')
+    moved: list[Submodule] = []
+    feature: list[Submodule] = []
+    problems: list[str] = []
+    for s in filter(initialised, submodules(paths=paths)):
+        branch = current_branch(s.dir)
+        changed = head_commit(s.dir) != pins.get(s.path)
+        if changed:
+            moved.append(s)
+            if has_changes(s):
+                problems.append(f'{s.path} has uncommitted changes: commit them or stash them')
+            elif not is_feature_branch(branch, s):
+                problems.append(f'{s.path} is on {branch or "a detached HEAD"}, not a feature branch: '
+                                'use "scripts/submodule.py branch <name>"')
+        if changed or is_feature_branch(branch, s):
+            feature.append(s)
+    if problems:
+        sys.exit('\n'.join(problems))
+    return moved, feature
+
+
+def branch_for_pr(name: str | None, current: str, feature: Sequence[Submodule]) -> str:
+    """The superproject branch to use: as given, the one it is on, or the one its submodules are on."""
+    if name:
+        return name
+    if not VERSION_BRANCH.fullmatch(current):
+        return current
+    branches = {current_branch(s.dir) for s in feature}
+    if len(branches) != 1:
+        sys.exit('Nothing says what to call the branch: use --branch')
+    found = branches.pop()
+    assert found is not None
+    return found
+
+
+def open_pr(name: str, base: str, draft: bool) -> int:
+    """Opens a PR of a pushed branch, unless it has one. Without gh, says where to open it."""
+    if shutil.which('gh') is None:
+        print(f'Open the PR at {DUETFIRMWARE}/compare/{base}...{name}?expand=1')
+        return 0
+    existing = subprocess.run(['gh', 'pr', 'view', name, '--json', 'url', '--jq', '.url'], cwd=ROOT, capture_output=True, text=True)
+    if existing.returncode == 0:
+        print(f'Updated {existing.stdout.strip()}')
+        return 0
+    return subprocess.run(['gh', 'pr', 'create', '--base', base, '--head', name, '--fill', *(['--draft'] if draft else [])],
+                          cwd=ROOT).returncode
+
+
+def pr(paths: Sequence[str], name: str | None, base: str | None, draft: bool) -> int:
+    moved, feature = changed_submodules(paths)
+    current = current_branch()
+    if current is None:
+        sys.exit('DuetFirmware is on a detached HEAD: switch to a branch')
+    if not feature and VERSION_BRANCH.fullmatch(current):
+        sys.exit('Nothing to open a PR for: no submodule is on a feature branch, and this is a version branch')
+    branch = branch_for_pr(name, current, feature)
+    base = base or base_of(current)
+
+    for s in feature:
+        pushed = git('push', '--quiet', '--set-upstream', 'origin', str(current_branch(s.dir)), cwd=s.dir)
+        if pushed.returncode != 0:
+            sys.exit(f'Cannot push {s.path}: {pushed.stderr.strip()}')
+    if branch != current:
+        switched = git('switch', '--quiet', '--create', branch)
+        if switched.returncode != 0:
+            sys.exit(f'Cannot create {branch}: {switched.stderr.strip()}')
+    if moved:
+        names = ', '.join(s.path.rsplit('/', 1)[-1] for s in moved)
+        locations = [s.path for s in moved]
+        result = git('commit', '--quiet', '-m', f'chore: update {names}', '--', *locations)
+        if result.returncode != 0:
+            sys.exit(f'Cannot commit the pins: {result.stderr.strip()}')
+    pushed = git('push', '--quiet', '--set-upstream', 'origin', branch)
+    if pushed.returncode != 0:
+        sys.exit(f'Cannot push {branch}: {pushed.stderr.strip()}')
+    return open_pr(branch, base, draft)
+
+
 def revisions() -> list[str]:
     """The superproject's branches and tags, for check."""
     return ['HEAD', *git('for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes', 'refs/tags').stdout.split()]
@@ -331,6 +446,11 @@ def main(argv: Sequence[str]) -> int:
     complete_with(branch_parser.add_argument('paths', nargs='*', help='submodules to act on'), lambda: [s.path for s in submodules()])
     branch_parser.add_argument('-a', '--all', action='store_true', help='every submodule')
     branch_parser.add_argument('-m', '--modified', action='store_true', help='every submodule with uncommitted changes')
+    pr_parser = commands.add_parser('pr', help="push the submodules' branches and open a DuetFirmware PR of their pins")
+    complete_with(pr_parser.add_argument('paths', nargs='*', help='submodules to act on (default: all)'), lambda: [s.path for s in submodules()])
+    pr_parser.add_argument('--branch', '-b', help="the DuetFirmware branch (default: the one it is on, or the submodules')")
+    pr_parser.add_argument('--base', help='the version branch to open it against (default: the closest)')
+    pr_parser.add_argument('--draft', action='store_true', help='open it as a draft')
     complete(parser)
     args = parser.parse_args(argv)
 
@@ -338,6 +458,8 @@ def main(argv: Sequence[str]) -> int:
         return check(args.rev)
     if args.command == 'attach':
         return attach(args.paths, args.branch, args.pull)
+    if args.command == 'pr':
+        return pr(args.paths, args.branch, args.base, args.draft)
     if args.command == 'branch':
         if sum(map(bool, (args.paths, args.all, args.modified))) != 1:
             branch_parser.error('give submodule paths, --all or --modified, and only one of them')

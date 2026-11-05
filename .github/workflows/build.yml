@@ -6,8 +6,11 @@
 
 name: Build
 
+# A branch with an open PR is built by the PR, so only these branches build when pushed: the version
+# branches, and bumps, which .github/workflows/pr-bot.yml lands when they pass
 on:
   push:
+    branches: ['*-dev', 'bump/**']
   pull_request:
   workflow_dispatch:
 
@@ -114,6 +117,20 @@ jobs:
       - name: Set SOURCE_DATE_EPOCH
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
+      # Only the CMake build compiles through ccache. PRs can restore what their target branch saved,
+      # which is why the version branches still build a commit that passed as a bump: it is quick,
+      # and bump branches' caches are not visible to anything else.
+      - name: Point ccache at the workspace
+        run: echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            build/licence-scan.json
+          key: build-${{ matrix.target }}-${{ github.sha }}
+          restore-keys: build-${{ matrix.target }}-
+
       - name: Build ${{ matrix.target }} with make
         run: make -j"$(nproc)" "${{ matrix.target }}"
 
@@ -162,3 +179,18 @@ jobs:
       # The scripts' command lines, with the builds, git and the boards faked
       - name: Test the scripts
         run: python3 -m unittest discover -s tests/scripts -t .
+
+  # The one check for branch rules to require, as the build jobs' names change with the boards
+  build-ok:
+    needs: [build, pyright]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - name: Check every job passed
+        run: |
+          for result in $RESULTS; do
+            test "$result" = success
+          done
