@@ -9,6 +9,9 @@
     scripts/submodule.py attach         put each submodule on a branch ending at the commit it has checked out
         [-b BRANCH] [--pull]            preferring BRANCH; with --pull, switch to BRANCH wherever it ends and
                                         fast-forward from origin
+    scripts/submodule.py branch NAME    create branch NAME at the commit each submodule has checked out, and switch
+        (PATH... | --all | --modified)  to it, keeping uncommitted changes; in the submodules named, all of them, or
+                                        those with uncommitted changes
 
 update, checkout and attach take submodule paths to act on only those.
 
@@ -258,6 +261,42 @@ def attach(paths: Sequence[str], branch: str | None, pull: bool) -> int:
     return 0 if all(ok for ok, _ in results) else 1
 
 
+# branch
+
+def has_changes(s: Submodule) -> bool:
+    """Whether an initialised submodule has uncommitted changes, including untracked files."""
+    return bool(git('status', '--porcelain', cwd=s.dir).stdout)
+
+
+def branch_one(s: Submodule, name: str) -> tuple[bool, str]:
+    if not initialised(s):
+        return True, 'not initialised, skipped'
+    # Fetch first, so a branch only on origin is not created again from here; offline it just goes unnoticed
+    git('fetch', '--quiet', 'origin', cwd=s.dir)
+    if git('symbolic-ref', '--quiet', '--short', 'HEAD', cwd=s.dir).stdout.strip() == name:
+        return True, f'already on {name}'
+    if branch_exists(s.dir, f'refs/remotes/origin/{name}'):
+        return False, f'{name} is already on origin, use "attach --branch {name} --pull"'
+    result = git('switch', '--quiet', '--create', name, cwd=s.dir)
+    if result.returncode != 0:
+        return False, f'cannot create {name}: {result.stderr.strip()}'
+    return True, f'created {name} at {git("rev-parse", "--short=12", "HEAD", cwd=s.dir).stdout.strip()}'
+
+
+def branch(name: str, paths: Sequence[str], modified: bool) -> int:
+    found = submodules(paths=paths)
+    if modified:
+        # An uninitialised submodule is an empty directory, where git status would describe the superproject
+        found = [s for s in found if initialised(s) and has_changes(s)]
+        if not found:
+            print('No submodules have uncommitted changes')
+            return 0
+    with ThreadPoolExecutor() as pool:
+        results = list(pool.map(branch_one, found, repeat(name)))
+    report(found, [status for _, status in results])
+    return 0 if all(ok for ok, _ in results) else 1
+
+
 def revisions() -> list[str]:
     """The superproject's branches and tags, for check."""
     return ['HEAD', *git('for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes', 'refs/tags').stdout.split()]
@@ -287,6 +326,11 @@ def main(argv: Sequence[str]) -> int:
     subparsers['attach'].add_argument('--pull', action='store_true',
                                       help='switch to --branch wherever it ends, then fast-forward the branch '
                                            'from origin; this can change the commit')
+    branch_parser = commands.add_parser('branch', help='create a branch in some submodules and switch to it')
+    branch_parser.add_argument('name', help='the branch to create')
+    complete_with(branch_parser.add_argument('paths', nargs='*', help='submodules to act on'), lambda: [s.path for s in submodules()])
+    branch_parser.add_argument('-a', '--all', action='store_true', help='every submodule')
+    branch_parser.add_argument('-m', '--modified', action='store_true', help='every submodule with uncommitted changes')
     complete(parser)
     args = parser.parse_args(argv)
 
@@ -294,6 +338,10 @@ def main(argv: Sequence[str]) -> int:
         return check(args.rev)
     if args.command == 'attach':
         return attach(args.paths, args.branch, args.pull)
+    if args.command == 'branch':
+        if sum(map(bool, (args.paths, args.all, args.modified))) != 1:
+            branch_parser.error('give submodule paths, --all or --modified, and only one of them')
+        return branch(args.name, args.paths, args.modified)
     return {'update': update, 'checkout': checkout}[args.command](args.paths)
 
 
