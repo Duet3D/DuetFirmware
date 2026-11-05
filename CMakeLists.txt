@@ -13,10 +13,18 @@
 cmake_minimum_required(VERSION 3.25)
 
 # The firmware's optimised builds keep their assertions (no NDEBUG), and Debug builds define DEBUG.
-# Set before project() so these replace CMake's defaults instead of being initialised from them.
+# Every target of a project, its libraries included, is built at the same optimisation level: the
+# bootloaders and IAPs have to fit in very little memory, so are built for size. Set before
+# project() so these replace CMake's defaults instead of being initialised from them, and forced so
+# that an existing build tree follows them too.
+if(DUET_PROJECT MATCHES "^(Duet3Bootloader|DuetIAP)$")
+    set(_release_flags "-Os")
+else()
+    set(_release_flags "-O2")
+endif()
 foreach(_lang C CXX ASM)
-    set(CMAKE_${_lang}_FLAGS_RELEASE "-O2"             CACHE STRING "Flags used by the ${_lang} compiler during Release builds")
-    set(CMAKE_${_lang}_FLAGS_DEBUG   "-Og -g3 -DDEBUG" CACHE STRING "Flags used by the ${_lang} compiler during Debug builds")
+    set(CMAKE_${_lang}_FLAGS_RELEASE "${_release_flags}" CACHE STRING "Flags used by the ${_lang} compiler during Release builds" FORCE)
+    set(CMAKE_${_lang}_FLAGS_DEBUG   "-Og -g3 -DDEBUG"   CACHE STRING "Flags used by the ${_lang} compiler during Debug builds")
 endforeach()
 
 project(DuetFirmware C CXX ASM)
