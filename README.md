@@ -15,8 +15,27 @@ The shared libraries (CoreN2G, CANlib, FreeRTOS, RRFLibraries, …) live in `lib
 
 ### 1. Clone
 
+#### 1.1 Install Git
+
+| Operating System | Method |
+| - | - |
+| Windows | https://git-scm.com/install/windows (includes Git Bash) |
+| Linux | https://git-scm.com/install/linux |
+| MacOS | https://git-scm.com/install/mac |
+
+#### 1.2 Clone the repository
+
+Clone into a short path in your home directory, such as `~/Projects` (`C:\Users\<you>\Projects` on Windows). Avoid folders synced by OneDrive, iCloud, etc. On Windows, run these commands in Git Bash:
+
 ```sh
-cd <directory to clone into>
+mkdir -p ~/Projects
+cd ~/Projects
+git clone --recurse-submodules https://github.com/Duet3D/DuetFirmware.git
+```
+
+Or clone over SSH (preferred), if you have [added an SSH key to your GitHub account](https://docs.github.com/en/authentication/connecting-to-github-with-ssh):
+
+```sh
 git clone --recurse-submodules git@github.com:Duet3D/DuetFirmware.git
 ```
 
