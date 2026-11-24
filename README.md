@@ -16,6 +16,7 @@ The shared libraries (CoreN2G, CANlib, FreeRTOS, RRFLibraries, …) live in `lib
 ### 1. Clone
 
 ```sh
+cd <directory to clone into>
 git clone --recurse-submodules git@github.com:Duet3D/DuetFirmware.git
 ```
 
