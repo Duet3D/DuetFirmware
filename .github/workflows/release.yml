@@ -1,0 +1,137 @@
+# Makes a draft GitHub release when a version tag is pushed to its mainline branch: 3.7.1-rc.1 on
+# 3.7-dev, 3.8.0 on 3.8-dev. Tags follow RepRapFirmware's: X.Y.Z for a stable release, and
+# X.Y.Z-alpha.N, X.Y.Z-beta.N or X.Y.Z-rc.N for a pre-release, which the release is marked as.
+# The Build workflow builds and checks every target, then the release gets each target's images
+# (.bin, .uf2) and zips of the listings (.lst), the symbols (.elf, .map) and the SBOMs, each target's
+# in a folder of its name. A maintainer reviews the draft and its generated notes, then publishes it.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions: {}
+
+jobs:
+  # Fails before anything is built if the tag is not a version, not signed with a key on the tagger's
+  # GitHub account, or not on its X.Y-dev branch
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - name: Check the tag is a version
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::$TAG is not a version tag: X.Y.Z, X.Y.Z-alpha.N, X.Y.Z-beta.N or X.Y.Z-rc.N"
+            exit 1
+          fi
+          echo "branch=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}-dev" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$([ -n "${BASH_REMATCH[3]}" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # GitHub verifies a tag's GPG, SSH or S/MIME signature against the keys of the tagger's
+      # account. A lightweight tag has no tag object, so it cannot be signed.
+      - name: Check the tag is signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          read -r type sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"')
+          if [ "$type" != tag ]; then
+            echo "::error::$TAG is a lightweight tag; make a signed tag with git tag -s"
+            exit 1
+          fi
+          read -r verified reason < <(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq '"\(.verification.verified) \(.verification.reason)"')
+          if [ "$verified" != true ]; then
+            echo "::error::$TAG does not have a verified signature ($reason)"
+            exit 1
+          fi
+          echo "$TAG has a verified signature"
+
+      # Every branch's history, without the submodules
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag is on ${{ steps.tag.outputs.branch }}
+        env:
+          BRANCH: ${{ steps.tag.outputs.branch }}
+        run: |
+          if ! git rev-parse -q --verify "refs/remotes/origin/$BRANCH" > /dev/null; then
+            echo "::error::$GITHUB_REF_NAME is for $BRANCH, which does not exist"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$BRANCH"; then
+            echo "::error::$GITHUB_REF_NAME is not on $BRANCH"
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      release: true
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: firmware-*
+          path: firmware
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sbom-*
+          path: sbom
+
+      # The artifacts unpack into firmware/firmware-<target>/ and sbom/sbom-<target>/; the zips hold
+      # each target's files in a folder named after the target
+      - name: Collect the release files
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for d in firmware/firmware-* sbom/sbom-*; do mv "$d" "$(dirname "$d")/${d#*/*-}"; done
+          mkdir release
+          duplicates=$(find firmware -name '*.bin' -o -name '*.uf2' | xargs -n1 basename | sort | uniq -d)
+          if [ -n "$duplicates" ]; then
+            echo "::error::More than one target builds $(echo $duplicates)"
+            exit 1
+          fi
+          find firmware \( -name '*.bin' -o -name '*.uf2' \) -exec cp {} release/ \;
+          (cd firmware && zip -q -r "../release/DuetFirmware-$TAG-lst.zip" . -i '*.lst')
+          (cd firmware && zip -q -r "../release/DuetFirmware-$TAG-symbols.zip" . -i '*.elf' '*.map')
+          (cd sbom && zip -q -r "../release/DuetFirmware-$TAG-sbom.zip" .)
+          ls -l release
+
+      # A re-run replaces the files of the draft the first run made, but leaves a published release alone
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already released"
+              exit 1
+            fi
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --draft --verify-tag --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
+          fi
