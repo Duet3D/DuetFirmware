@@ -3,13 +3,22 @@
 # pass/fail, checks the two builds' images are identical, checks the licences ScanCode finds in each
 # image against sbom/licences.json, generates and validates each image's SBOM
 # (uploaded as the sbom-<target> artifact), and type checks and tests the Python build scripts.
+# The release workflow calls it with release: true to also upload each target's images, listings and
+# symbols (the firmware-<target> artifact), so tags are not built here on their own.
 
 name: Build
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        description: Upload each target's images, listings and symbols as the firmware-<target> artifact
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -140,6 +149,25 @@ jobs:
           name: sbom-${{ matrix.target }}
           path: build/${{ matrix.target }}/*.cdx.json
           if-no-files-found: error
+
+      # The CMake build's outputs, which the comparison has shown are the same as make's. Some
+      # targets have no listing or no .uf2, so only a missing image is an error.
+      - name: Check ${{ matrix.target }} has an image
+        if: inputs.release
+        run: ls build/"${{ matrix.target }}"/*.bin
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.release
+        with:
+          name: firmware-${{ matrix.target }}
+          path: |
+            build/${{ matrix.target }}/*.bin
+            build/${{ matrix.target }}/*.uf2
+            build/${{ matrix.target }}/*.lst
+            build/${{ matrix.target }}/*.elf
+            build/${{ matrix.target }}/*.map
+          if-no-files-found: error
+          retention-days: 7
 
   # Uses the devcontainer image so the pyright and Python versions match local development
   pyright:

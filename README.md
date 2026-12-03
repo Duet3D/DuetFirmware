@@ -187,6 +187,19 @@ Every push builds each target with both make and CMake and checks that the two b
 scripts/compare_builds.py EXP3HC --build
 ```
 
+### Releases
+
+Pushing a version tag to its mainline branch makes a draft release. Tags follow RepRapFirmware's: `X.Y.Z` for a stable release, and `X.Y.Z-alpha.N`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N` for a pre-release, which the release is marked as. The tag must be signed with a GPG or SSH key added to your GitHub account as a signing key (see [GitHub's docs](https://docs.github.com/en/authentication/managing-commit-signature-verification)), with the account's email as the tagger's. It must also be on the `X.Y-dev` branch of its version, so push the branch first:
+
+```sh
+git tag -s 3.7.1-rc.1 -m 3.7.1-rc.1
+git push origin 3.7-dev 3.7.1-rc.1
+```
+
+The release workflow builds and checks every target as above, then attaches each target's images (`.bin`, `.uf2`) and zips of the listings (`.lst`), the symbols (`.elf`, `.map`) and the SBOMs. Review the draft and its generated notes, then publish it.
+
+### Submodules
+
 PRs (and pushes to the default branch) also check that every submodule points at a commit on the branch it tracks in [.gitmodules](.gitmodules) (`scripts/submodule.py check`). A PR can point submodules at their unmerged PRs while they are tested together, but this check fails until they are merged and the pointers updated.
 
 ## Quality of Life Recommendations
