@@ -1,11 +1,15 @@
 # pyright: strict
-"""The scripts that act on the boards' build trees: boards, build, clean, size, licences, sbom and compare_builds."""
+"""The scripts that act on the boards' build trees: boards, build, clean, size, licences, sbom, release_sbom and
+compare_builds."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 from pathlib import Path
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import boards
@@ -13,6 +17,7 @@ import build
 import clean
 import compare_builds
 import licences as licences_script
+import release_sbom
 import sbom as sbom_script
 import size
 from common import firmware, licences, sbom
@@ -145,6 +150,122 @@ class SizeTest(ScriptTest):
 
     def test_nothing_built(self) -> None:
         self.assertEqual(run_main(size.main), (1, 'No board has been built\n'))
+
+
+def image_sbom(name: str, version: str, uf2: bool = False) -> dict[str, object]:
+    """A board's SBOM as sbom.generate writes it, with one component compiled into the image, whose
+    .bin holds its name and .uf2, with uf2, its name in lower case."""
+    duet3d = {'name': 'Duet3D Ltd', 'url': ['https://www.duet3d.com']}
+    bsi = [('bsi:component:executable', 'executable'), ('bsi:component:archive', 'no archive'),
+           ('bsi:component:structured', 'unstructured')]
+    hashes = [{'alg': 'SHA-512', 'content': hashlib.sha512(name.encode()).hexdigest()}]
+    other = [('duet3d:sbom:other-image', f'{name}.uf2 sha512:{hashlib.sha512(name.lower().encode()).hexdigest()}')] if uf2 else []
+    return {
+        'bomFormat': 'CycloneDX', 'specVersion': '1.7', 'version': 1,
+        'metadata': {
+            'timestamp': '2026-12-04T00:00:00Z',
+            'tools': {'components': [{'type': 'application', 'name': 'DuetFirmware scripts/sbom.py', 'version': '1'}]},
+            'manufacturer': duet3d, 'supplier': duet3d,
+            'component': {'type': 'firmware', 'bom-ref': 'firmware', 'manufacturer': duet3d, 'name': name, 'version': version,
+                          'licenses': sbom.licenses('GPL-3.0-only', 'GPL-3.0-only'), 'hashes': hashes,
+                          'externalReferences': [{'type': 'distribution', 'url': f'{name}.bin', 'hashes': hashes},
+                                                 {'type': 'vcs', 'url': 'https://github.com/Duet3D/DuetFirmware'}],
+                          'properties': sbom.properties(bsi + [('bsi:component:filename', f'{name}.bin')] + other)},
+        },
+        'components': [{'type': 'library', 'bom-ref': 'freertos', 'manufacturer': duet3d, 'name': 'FreeRTOS-Kernel',
+                        'version': '11.3.0', 'licenses': sbom.licenses('MIT', 'MIT'), 'properties': sbom.properties(bsi)}],
+        'dependencies': [{'ref': 'firmware', 'dependsOn': ['freertos']}, {'ref': 'freertos', 'dependsOn': []}],
+        'compositions': [{'aggregate': 'complete', 'assemblies': ['firmware'], 'dependencies': ['firmware', 'freertos']}],
+    }
+
+
+class ReleaseSbomTest(ScriptTest):
+    def sboms(self, *images: tuple[str, str]) -> list[str]:
+        paths: list[str] = []
+        for name, version in images:
+            path = self.root / f'{name}.cdx.json'
+            path.write_text(json.dumps(image_sbom(name, version, uf2=name.endswith('Mini5plus'))))
+            paths.append(str(path))
+        return paths
+
+    def shipped(self, **files: bytes) -> Path:
+        directory = self.root / 'upload'
+        directory.mkdir()
+        for name, data in files.items():
+            (directory / name).write_bytes(data)
+        return directory
+
+    def test_describes_the_shipped_files(self) -> None:
+        files = self.shipped(**{'Duet3Firmware_MB6HC.bin': b'Duet3Firmware_MB6HC',
+                                'Duet3Firmware_Mini5plus.uf2': b'duet3firmware_mini5plus'})
+        output = self.root / 'release.json'
+        status, out = run_main(release_sbom.main, '--no-validate', '-o', str(output), '--files', str(files),
+                               '--url', 'https://example.com/3.7.1/{filename}',
+                               *self.sboms(('Duet3Firmware_MB6HC', '3.7.1'), ('Duet3Firmware_Mini5plus', '3.7.1')))
+        self.assertEqual(status, 0, out)
+        bom = json.loads(output.read_text())
+        mini = next(c for c in bom['components'] if c['bom-ref'] == 'Duet3Firmware_Mini5plus:firmware')
+        self.assertEqual(mini['externalReferences'][0]['url'], 'https://example.com/3.7.1/Duet3Firmware_Mini5plus.uf2')
+        self.assertEqual(mini['externalReferences'][0]['hashes'][0]['content'],
+                         hashlib.sha512(b'duet3firmware_mini5plus').hexdigest())
+        self.assertEqual(mini['externalReferences'][1]['type'], 'vcs')
+        props = {p['name']: p['value'] for p in mini['properties']}
+        self.assertEqual(props['bsi:component:filename'], 'Duet3Firmware_Mini5plus.uf2')
+        self.assertEqual(props['duet3d:sbom:other-image'],
+                         f'Duet3Firmware_Mini5plus.bin sha512:{hashlib.sha512(b"Duet3Firmware_Mini5plus").hexdigest()}')
+        self.assertEqual(sbom.tr03183_check(bom)[0], [])
+
+    def test_fails_a_file_the_sbom_does_not_describe(self) -> None:
+        files = self.shipped(**{'Duet3Firmware_MB6HC.bin': b'rebuilt'})
+        output = self.root / 'release.json'
+        status, out = run_main(release_sbom.main, '--no-validate', '-o', str(output), '--files', str(files),
+                               *self.sboms(('Duet3Firmware_MB6HC', '3.7.1')))
+        self.assertEqual(status, 1)
+        self.assertIn('is not the image the SBOM of Duet3Firmware_MB6HC describes', out)
+        status, out = run_main(release_sbom.main, '--no-validate', '-o', str(output), '--files', str(files),
+                               *self.sboms(('Duet3Firmware_EXP3HC', '3.7.1')))
+        self.assertIn('has no file of Duet3Firmware_EXP3HC', out)
+        self.assertFalse(output.exists())
+
+    def test_url_needs_files(self) -> None:
+        status, out = run_main(release_sbom.main, '-o', 'release.json', '--url', 'https://example.com/{filename}', 'a.cdx.json')
+        self.assertEqual(status, 2)
+        self.assertIn('--url needs --files', out)
+
+    def test_merges_the_images_under_their_names(self) -> None:
+        output = self.root / 'release.json'
+        status, out = run_main(release_sbom.main, '--no-validate', '-o', str(output),
+                               *self.sboms(('Duet3Firmware_MB6HC', '3.7.1'), ('Duet3Firmware_EXP3HC', '3.7.1')))
+        self.assertEqual(status, 0, out)
+        bom = json.loads(output.read_text())
+        self.assertEqual(bom['metadata']['component']['version'], '3.7.1')
+        self.assertEqual(bom['dependencies'][0], {'ref': 'Duet3Firmware', 'dependsOn': [
+            'Duet3Firmware_MB6HC:firmware', 'Duet3Firmware_EXP3HC:firmware']})
+        self.assertIn({'ref': 'Duet3Firmware_EXP3HC:firmware', 'dependsOn': ['Duet3Firmware_EXP3HC:freertos']},
+                      bom['dependencies'])
+        self.assertEqual([c['bom-ref'] for c in bom['components']], [
+            'Duet3Firmware_MB6HC:firmware', 'Duet3Firmware_MB6HC:freertos',
+            'Duet3Firmware_EXP3HC:firmware', 'Duet3Firmware_EXP3HC:freertos'])
+        self.assertEqual(sbom.tr03183_check(bom)[0], [])
+
+    def test_fails_images_of_different_versions(self) -> None:
+        output = self.root / 'release.json'
+        status, out = run_main(release_sbom.main, '--no-validate', '-o', str(output),
+                               *self.sboms(('Duet3Firmware_MB6HC', '3.7.1'), ('Duet3Firmware_EXP3HC', '3.7.0')))
+        self.assertEqual(status, 1)
+        self.assertIn('must have one version, not 3.7.0, 3.7.1', out)
+        self.assertFalse(output.exists())
+
+    def test_fails_an_sbom_without_creator(self) -> None:
+        path = self.root / 'image.cdx.json'
+        bom = image_sbom('Duet3Firmware_MB6HC', '3.7.1')
+        del cast(dict[str, object], bom['metadata'])['manufacturer']
+        path.write_text(json.dumps(bom))
+        output = self.root / 'release.json'
+        status, out = run_main(release_sbom.main, '--no-validate', '-o', str(output), str(path))
+        self.assertEqual(status, 1)
+        self.assertIn('the SBOM has no creator', out)
+        self.assertFalse(output.exists())
 
 
 class LicencesTest(ScriptTest):

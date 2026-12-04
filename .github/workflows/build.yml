@@ -3,6 +3,7 @@
 # pass/fail, checks the two builds' images are identical, checks the licences ScanCode finds in each
 # image against sbom/licences.json, generates and validates each image's SBOM
 # (uploaded as the sbom-<target> artifact), and type checks and tests the Python build scripts.
+# deploy.yml calls it to build a release, with the version to stamp and images-<target> artifacts.
 
 name: Build
 
@@ -10,6 +11,25 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to build, replacing the one in RepRapFirmware's and Duet3Expansion's Version.h"
+        required: false
+        type: string
+        default: ""
+      images:
+        description: "Attach each target's images and linker map as the images-<target> artifact"
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      image:
+        description: "The devcontainer image the targets were built in"
+        value: ${{ jobs.image.outputs.image }}
+      release-targets:
+        description: "JSON list of the targets whose images a firmware release ships"
+        value: ${{ jobs.image.outputs.release-targets }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,10 +47,11 @@ jobs:
     outputs:
       image: ${{ steps.meta.outputs.image }}
       targets: ${{ steps.list.outputs.targets }}
+      release-targets: ${{ steps.list.outputs.release-targets }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
@@ -74,6 +95,7 @@ jobs:
           targets=$(make --no-print-directory print-targets CROSS_COMPILE=none | jq -R . | jq -cs .)
           echo "$targets"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "release-targets=$(make --no-print-directory print-release-targets CROSS_COMPILE=none | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: image
@@ -95,7 +117,7 @@ jobs:
       # The checkout is owned by the runner user, not the container's root user
       - run: git config --global --add safe.directory '*'
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -109,6 +131,16 @@ jobs:
           fetch='if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --no-recurse-submodules --unshallow --filter=tree:0 --tags; else git fetch -q --no-recurse-submodules --tags; fi'
           sh -c "$fetch"
           git submodule foreach -q --recursive "$fetch"
+
+      # The SBOMs read the version from Version.h, so they report the one stamped here
+      - name: Set the version
+        if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sed -i "s/# define MAIN_VERSION.\+/# define MAIN_VERSION \"$VERSION\"/" src/RepRapFirmware/src/Version.h
+          sed -i "s/#define VERSION\s.\+/#define VERSION \"$VERSION\"/" src/Duet3Expansion/src/Version.h
+          grep -q "\"$VERSION\"" src/RepRapFirmware/src/Version.h && grep -q "\"$VERSION\"" src/Duet3Expansion/src/Version.h
 
       # Boards that embed the build date and time only match when both builds share it
       - name: Set SOURCE_DATE_EPOCH
@@ -141,6 +173,16 @@ jobs:
           path: build/${{ matrix.target }}/*.cdx.json
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v7
+        if: inputs.images && contains(fromJSON(needs.image.outputs.release-targets), matrix.target)
+        with:
+          name: images-${{ matrix.target }}
+          path: |
+            build/${{ matrix.target }}/*.bin
+            build/${{ matrix.target }}/*.uf2
+            build/${{ matrix.target }}/*.map
+          if-no-files-found: error
+
   # Uses the devcontainer image so the pyright and Python versions match local development
   pyright:
     needs: image
@@ -154,7 +196,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Run pyright
         run: pyright

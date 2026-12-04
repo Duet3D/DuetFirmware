@@ -30,6 +30,9 @@ CONFIGS     := $(RRF_CONFIGS) $(D3E_CONFIGS)
 BL_TARGETS  := $(addprefix bootloader-,$(BL_CONFIGS))
 IAP_TARGETS := $(addprefix iap-,$(IAP_CONFIGS))
 
+# What "make all" of RepRapFirmware and Duet3Expansion builds; no_SD has the image name of the MB6HC build
+RELEASE_TARGETS := $(filter-out Duet3_MB6HC_no_SD,$(RRF_CONFIGS)) $(D3E_CONFIGS)
+
 # Use the toolchain on PATH (the devcontainer installs it there) unless CROSS_COMPILE is given
 CROSS_COMPILE ?= $(patsubst %gcc,%,$(shell command -v arm-none-eabi-gcc))
 ifeq ($(CROSS_COMPILE),)
@@ -80,6 +83,7 @@ help:
 	$(Q)echo "  clean-all           - Clean all build outputs and libraries"
 	$(Q)echo "  clean-<config>      - Clean a specific configuration"
 	$(Q)echo "  print-targets       - List every buildable configuration, one per line"
+	$(Q)echo "  print-release-targets - List the configurations a firmware release ships"
 	$(Q)echo ""
 	$(Q)echo "Variables:"
 	$(Q)echo "  CROSS_COMPILE       - Toolchain prefix (default: $(CROSS_COMPILE))"
@@ -97,6 +101,11 @@ help:
 .PHONY: print-targets
 print-targets:
 	$(Q)for t in $(CONFIGS) $(BL_TARGETS) $(IAP_TARGETS); do echo "$$t"; done
+
+# The configurations whose images a firmware release ships, used by the deploy workflow
+.PHONY: print-release-targets
+print-release-targets:
+	$(Q)for t in $(RELEASE_TARGETS); do echo "$$t"; done
 
 .PHONY: $(CONFIGS)
 $(CONFIGS):

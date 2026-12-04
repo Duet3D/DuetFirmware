@@ -908,6 +908,137 @@ def generate(preset: str, manifest: Manifest | None = None) -> tuple[dict[str, o
     return bom, warnings
 
 
+def concluded_licence(component: dict[str, object]) -> str | None:
+    """A component's concluded licence, as licenses() writes it: an expression, or a single licence id
+    that carries its acknowledgement itself."""
+    for entry in cast(list[dict[str, object]], component.get('licenses', [])):
+        licence = cast(dict[str, object], entry.get('license', entry))
+        if licence.get('acknowledgement') == 'concluded':
+            return cast(str, entry.get('expression') or licence['id'])
+    return None
+
+
+def shipped_image(image: dict[str, object], files: Path, url: str) -> dict[str, object]:
+    """An image as a release ships it: the encoding of it that files has, the .bin unless only another
+    one is shipped, which must be the file the image's SBOM hashed. url is where the release has it,
+    with {filename} for its name."""
+    props = cast(list[dict[str, str]], image['properties'])
+    filename = next(p['value'] for p in props if p['name'] == 'bsi:component:filename')
+    hashes = cast(list[dict[str, str]], image['hashes'])
+    encodings = {filename: next(h['content'] for h in hashes if h['alg'] == 'SHA-512')}
+    encodings |= dict(cast(tuple[str, str], tuple(p['value'].split(' sha512:'))) for p in props
+                      if p['name'] == 'duet3d:sbom:other-image')
+    shipped = next((n for n in encodings if (files / n).is_file()), None)
+    if shipped is None:
+        raise SbomError(f'{files} has no file of {image["name"]} ({", ".join(encodings)})')
+    if sha512(files / shipped) != encodings[shipped]:
+        raise SbomError(f'{files / shipped} is not the image the SBOM of {image["name"]} describes')
+    hashes = [{'alg': 'SHA-512', 'content': encodings[shipped]},
+              {'alg': 'SHA-256', 'content': hashlib.sha256((files / shipped).read_bytes()).hexdigest()}]
+    others = [('duet3d:sbom:other-image', f'{n} sha512:{h}') for n, h in encodings.items() if n != shipped]
+    references = cast(list[dict[str, object]], image.get('externalReferences', []))
+    return {**image, 'hashes': hashes,
+            'externalReferences': [{'type': 'distribution', 'url': url.format(filename=shipped), 'hashes': hashes}]
+                                  + [r for r in references if r.get('type') != 'distribution'],
+            'properties': [p for p in props if p['name'] not in ('bsi:component:filename', 'duet3d:sbom:other-image')]
+                          + properties([('bsi:component:filename', shipped)] + others)}
+
+
+def merge(boms: list[dict[str, object]], name: str, files: Path | None = None, url: str = '{filename}') -> dict[str, object]:
+    """The SBOM of a release from the SBOMs of the images it ships: a product component of their
+    version that depends on the images, and each image's components, dependencies and compositions
+    under bom-refs prefixed with the image's name, as boards that share a component can have it in
+    different versions or with different files. With files, the directory of what the release
+    ships, each image is described as the file of it there, see shipped_image."""
+    versions = {cast(dict[str, object], cast(dict[str, object], b['metadata'])['component'])['version'] for b in boms}
+    if len(versions) != 1:
+        raise SbomError(f'the images of a release must have one version, not {", ".join(sorted(map(str, versions)))}')
+    version = cast(str, versions.pop())
+    first = cast(dict[str, object], boms[0]['metadata'])
+    images: list[str] = []
+    licences: list[str] = []
+    tools: dict[str, dict[str, object]] = {}
+    components: list[dict[str, object]] = []
+    dependencies: list[dict[str, object]] = []
+    compositions: list[dict[str, object]] = []
+    for bom in boms:
+        metadata = cast(dict[str, object], bom['metadata'])
+        image = cast(dict[str, object], metadata['component'])
+        if files is not None:
+            image = shipped_image(image, files, url)
+        prefix = f'{image["name"]}:'
+
+        def prefixed(refs: object) -> list[str]:
+            return [prefix + ref for ref in cast(list[str], refs)]
+
+        components += [{**c, 'bom-ref': prefix + cast(str, c['bom-ref'])}
+                       for c in [image] + cast(list[dict[str, object]], bom['components'])]
+        dependencies.extend({'ref': prefix + cast(str, d['ref']), 'dependsOn': prefixed(d.get('dependsOn', []))}
+                            for d in cast(list[dict[str, object]], bom['dependencies']))
+        compositions += [{**c, 'assemblies': prefixed(c.get('assemblies', [])), 'dependencies': prefixed(c.get('dependencies', []))}
+                         for c in cast(list[dict[str, object]], bom['compositions'])]
+        for tool in cast(list[dict[str, object]], cast(dict[str, object], metadata['tools'])['components']):
+            tools.setdefault(f'{tool["name"]}@{tool.get("version")}', tool)
+        images.append(prefix + cast(str, image['bom-ref']))
+        if licence := concluded_licence(image):
+            licences.append(licence)
+
+    creator = {k: first[k] for k in ('supplier', 'manufacturer') if k in first}
+    product: dict[str, object] = {
+        'type': 'application',
+        'bom-ref': name,
+        **creator,
+        'name': name,
+        'version': version,
+        'description': f'The {len(images)} firmware images of {name} {version}',
+        'licenses': licenses(all_of(licences) or 'NOASSERTION', None),
+        'properties': properties([('duet3d:sbom:image', i.split(':', 1)[0]) for i in images]),
+    }
+    epoch = os.environ.get('SOURCE_DATE_EPOCH')
+    timestamp = (datetime.datetime.fromtimestamp(int(epoch), datetime.UTC) if epoch
+                 else datetime.datetime.now(datetime.UTC)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    bom: dict[str, object] = {
+        '$schema': f'http://cyclonedx.org/schema/bom-{CYCLONEDX}.schema.json',
+        'bomFormat': 'CycloneDX',
+        'specVersion': CYCLONEDX,
+        'version': 1,
+        'metadata': {
+            'timestamp': timestamp,
+            'lifecycles': [{'phase': 'build'}],
+            'tools': {'components': list(tools.values())},
+            **creator,
+            'component': product,
+        },
+        'components': components,
+        'dependencies': [{'ref': name, 'dependsOn': images}] + dependencies,
+        # The images are all the release ships, and each image's composition says how complete it is
+        'compositions': [{'aggregate': 'complete', 'assemblies': [name], 'dependencies': [name]}] + compositions,
+    }
+    content = json.dumps(bom, sort_keys=True).encode()
+    return {'$schema': bom.pop('$schema'), 'bomFormat': bom.pop('bomFormat'), 'specVersion': bom.pop('specVersion'),
+            'serialNumber': f'urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, hashlib.sha256(content).hexdigest())}'} | bom
+
+
+def write_release(paths: list[Path], name: str, output: Path, files: Path | None = None, url: str = '{filename}',
+                  schema: bool = True) -> list[str]:
+    """Writes the SBOM of a release from the SBOMs of its images, see merge, checks it has what
+    TR-03183-2 requires and, unless schema is false, validates it against the CycloneDX schema.
+    Returns the warnings of the check."""
+    bom = merge([cast(dict[str, object], json.loads(p.read_text())) for p in paths], name, files, url)
+    output.write_text(json.dumps(bom, indent=2) + '\n')
+    errors, warnings = tr03183_check(bom)
+    if errors:
+        output.unlink()
+        raise SbomError(f'{output.name} does not meet BSI TR-03183-2:\n  ' + '\n  '.join(errors))
+    if schema:
+        try:
+            validate(output)
+        except SbomError:
+            output.unlink()
+            raise
+    return warnings
+
+
 def project_of(build: Build, manifest: Manifest) -> Component:
     """The component of the firmware project a board's build is of, whose licence its image is under."""
     return next(c for c in manifest.components.values() if c.repository == f'src/{build.project}')
@@ -927,13 +1058,14 @@ BSI_VALUES = {'bsi:component:executable': {'executable', 'non-executable'},
 def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
     """Errors and warnings for the fields BSI TR-03183-2 (version 2.1) requires, which the CycloneDX
     schema leaves optional. A missing licence is a warning: it is a gap in what is known about the
-    code, which the SBOM can only report, not one in the SBOM. A component compiled into the image
-    has no filename or hash of its own, so only the firmware needs them."""
+    code, which the SBOM can only report, not one in the SBOM. A component compiled into an image
+    has no filename or hash of its own, so only the firmware images need them. The SBOM describes one
+    image, or a release whose product component stands for its images and is no file itself."""
     errors: list[str] = []
     warnings: list[str] = []
     metadata = cast(dict[str, object], bom.get('metadata', {}))
-    firmware = cast(dict[str, object], metadata.get('component', {}))
-    components = [firmware] + cast(list[dict[str, object]], bom.get('components', []))
+    product = cast(dict[str, object], metadata.get('component', {}))
+    components = [product] + cast(list[dict[str, object]], bom.get('components', []))
 
     def has_contact(entity: object) -> bool:
         e = cast(dict[str, object], entity or {})
@@ -955,15 +1087,17 @@ def tr03183_check(bom: dict[str, object]) -> tuple[list[str], list[str]]:
         if not has_contact(c.get('manufacturer')):
             missing.append('creator with a URL or email address (manufacturer)')
         props = {cast(str, p['name']): cast(str, p['value']) for p in cast(list[dict[str, object]], c.get('properties', []))}
-        if not props.get('bsi:component:filename') and c is firmware:
+        image = c.get('type') == 'firmware'
+        if not props.get('bsi:component:filename') and image:
             missing.append('bsi:component:filename')
-        for name, allowed in BSI_VALUES.items():
-            if props.get(name) not in allowed:
-                missing.append(f'{name} ({" or ".join(sorted(allowed))})')
+        if image or c is not product:
+            for name, allowed in BSI_VALUES.items():
+                if props.get(name) not in allowed:
+                    missing.append(f'{name} ({" or ".join(sorted(allowed))})')
         references = cast(list[dict[str, object]], c.get('externalReferences', []))
         hashes = [h for r in references if r.get('type') == 'distribution'
                   for h in cast(list[dict[str, object]], r.get('hashes', []))]
-        if not any(h.get('alg') == 'SHA-512' for h in hashes) and c is firmware:
+        if not any(h.get('alg') == 'SHA-512' for h in hashes) and image:
             missing.append('SHA-512 hash on a distribution reference')
         if ref not in dependencies:
             missing.append('entry in dependencies')

@@ -1,0 +1,141 @@
+# Builds every target with build.yml, stamped with the given version, and deploys the RepRapFirmware
+# and Duet3Expansion images a release ships: the Duet3Firmware.zip (binaries) and
+# Duet3Firmware-symbols.zip (symbols) artifacts, the release's SBOM merged from the images' SBOMs
+# (sbom), the images in the branch's testing directory on pkg.duet3d.com and, if asked, in the dev
+# package feed. The sources are the submodule commits of the branch it runs on.
+
+name: Build and deploy firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (optional)"
+        required: false
+        type: string
+      upload_to_dev_feed:
+        description: "Upload binaries to dev pkg feed"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      version: ${{ inputs.version }}
+      images: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.build.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: images-*
+          path: images
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sbom-*
+          path: sboms
+
+      # The Mini 5+ bootloader takes the .uf2, so its .bin is not shipped
+      - name: Arrange files
+        run: |
+          mkdir -p upload/maps
+          cp images/Duet3Firmware_*.bin images/Duet3Firmware_*.uf2 upload/
+          rm -f upload/Duet3Firmware_Mini5plus.bin
+          cp images/Duet3Firmware_*.map upload/maps/
+          ls -l upload upload/maps
+
+      # The SBOM names each image as the file the release ships, at its download URL on the
+      # RepRapFirmware release of this version, where DuetSoftwareFramework's SBOM links to it
+      - name: Generate the release SBOM
+        env:
+          TARGETS: ${{ needs.build.outputs.release-targets }}
+        run: |
+          sboms=()
+          for target in $(jq -r '.[]' <<< "$TARGETS"); do
+            sboms+=(sboms/sbom-"$target"/*.cdx.json)
+          done
+          version=$(jq -r .metadata.component.version "${sboms[0]}")
+          echo "Deploying $version"
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          mkdir sbom
+          python3 scripts/release_sbom.py -o "sbom/Duet3Firmware-$version-sbom.json" --files upload --url "https://github.com/Duet3D/RepRapFirmware/releases/download/$version/{filename}" "${sboms[@]}"
+
+      - name: Bundle binaries and symbols
+        run: |
+          mkdir bundles
+          (cd upload && python3 -m zipfile -c "$GITHUB_WORKSPACE/bundles/Duet3Firmware.zip" *.bin *.uf2)
+          (cd upload/maps && python3 -m zipfile -c "$GITHUB_WORKSPACE/bundles/Duet3Firmware-symbols.zip" *.map)
+          python3 -m zipfile -l bundles/Duet3Firmware.zip
+          python3 -m zipfile -l bundles/Duet3Firmware-symbols.zip
+
+      - name: Attach software BOM
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: sbom/Duet3Firmware-*-sbom.json
+
+      - name: Attach binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: binaries
+          path: bundles/Duet3Firmware.zip
+          compression-level: 0
+
+      - name: Attach symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: symbols
+          path: bundles/Duet3Firmware-symbols.zip
+          compression-level: 0
+
+      # The host key is pinned, so a changed key fails the upload instead of being trusted
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.PKG_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$KEY" > ~/.ssh/pkg_deploy)
+          echo 'pkg.duet3d.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx8fRQrknblBJ6x41/L06akEsaPG4mlzEy6V4ScYS8M' > ~/.ssh/known_hosts
+          printf '%s\n' 'Host pkg' '  HostName pkg.duet3d.com' '  User pkg' '  IdentityFile ~/.ssh/pkg_deploy' '  IdentitiesOnly yes' '  StrictHostKeyChecking yes' '  BatchMode yes' > ~/.ssh/config
+
+      - name: Upload files to testing directory
+        env:
+          REMOTE: /var/www/reprapfirmware/testing/${{ github.ref_name }}
+        run: |
+          ssh pkg mkdir -p "'$REMOTE'"
+          scp -r upload/* "pkg:$REMOTE/"
+
+      - name: Upload files to dev feed
+        if: inputs.upload_to_dev_feed
+        run: scp upload/*.bin upload/*.uf2 pkg:/var/rrf-pkg/dev/
+
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f ~/.ssh/pkg_deploy

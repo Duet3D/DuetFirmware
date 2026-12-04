@@ -160,6 +160,12 @@ scripts/sbom.py          # every built board
 
 [sbom/components.toml](sbom/components.toml) describes which component each file belongs to, who supplies it and where to find its version. **This file must be updated manually when adding a new library or vendored code.**
 
+A release carries one SBOM for all the images it ships, merged from theirs by `scripts/release_sbom.py`. It describes each image as the file the release ships and checks that file is the one the image's SBOM hashed.
+
+## Releases
+
+The **Build and deploy firmware** workflow ([deploy.yml](.github/workflows/deploy.yml)), run by hand on a branch, builds every target at the version given (or the one in `Version.h`) from the submodule commits of that branch. It attaches `Duet3Firmware.zip`, `Duet3Firmware-symbols.zip` and `Duet3Firmware-<version>-sbom.json` to the run and uploads the images of the boards `make print-release-targets` lists to `/var/www/reprapfirmware/testing/<branch>` on pkg.duet3d.com, and optionally to the dev package feed. It needs the `PKG_DEPLOY_KEY` secret.
+
 ### Licences
 
 Licences and copyright holders come from [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit), which scans the files compiled into each image. The results are committed in [sbom/licences.json](sbom/licences.json). After changing code or submodules, update it and review the diff:
