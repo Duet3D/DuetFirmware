@@ -84,8 +84,8 @@ jobs:
           version=$(jq -r .metadata.component.version "${sboms[0]}")
           echo "Deploying $version"
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          mkdir sbom
-          python3 scripts/release_sbom.py -o "sbom/Duet3Firmware-$version-sbom.json" --files upload --url "https://github.com/Duet3D/RepRapFirmware/releases/download/$version/{filename}" "${sboms[@]}"
+          mkdir release-sbom
+          python3 scripts/release_sbom.py -o "release-sbom/Duet3Firmware-$version-sbom.json" --files upload --url "https://github.com/Duet3D/RepRapFirmware/releases/download/$version/{filename}" "${sboms[@]}"
 
       - name: Bundle binaries and symbols
         run: |
@@ -99,7 +99,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: sbom
-          path: sbom/Duet3Firmware-*-sbom.json
+          path: release-sbom/Duet3Firmware-*-sbom.json
 
       - name: Attach binaries
         uses: actions/upload-artifact@v7
