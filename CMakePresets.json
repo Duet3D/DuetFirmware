@@ -115,7 +115,7 @@
         { "name": "TOOLINDX-debug",                     "displayName": "Tool Index (Debug)", "inherits": ["debug", "TOOLINDX"] },
         { "name": "NodeTrix",                           "displayName": "NodeTrix", "inherits": ["Duet3Expansion", "STM32H5"], "cacheVariables": { "DUET_BOARD": "NodeTrix" } },
         { "name": "NodeTrix-debug",                     "displayName": "NodeTrix (Debug)", "inherits": ["debug", "NodeTrix"] },
-        { "name": "Duet3Mini5plus_ATE",                 "displayName": "Duet 3 Mini 5+ ATE", "inherits": ["ATE", "RepRapFirmware", "SAME5x"], "cacheVariables": { "DUET_BOARD": "Duet3Mini5plus", "RRF_ATE_DIR": "${sourceDir}/../Duet3ATE" } },
+        { "name": "Duet3Mini5plus_ATE",                 "displayName": "Duet 3 Mini 5+ ATE", "inherits": ["ATE", "RepRapFirmware", "SAME5x"], "cacheVariables": { "DUET_BOARD": "Duet3Mini5plus", "RRF_ATE": "ON" } },
         { "name": "Duet3Mini5plus_ATE-debug",           "displayName": "Duet 3 Mini 5+ ATE (Debug)", "inherits": ["debug", "Duet3Mini5plus_ATE"] },
         { "name": "ATECM",                              "displayName": "ATE CM", "inherits": ["ATE", "Duet3Expansion", "SAMC21"], "cacheVariables": { "DUET_BOARD": "ATECM" } },
         { "name": "ATECM-debug",                        "displayName": "ATE CM (Debug)", "inherits": ["debug", "ATECM"] },

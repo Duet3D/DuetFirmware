@@ -367,3 +367,4 @@ $RECYCLE.BIN/
 .claude/
 .vscode/settings.json
 !.vscode/gdb/
+/Duet3ATE/
