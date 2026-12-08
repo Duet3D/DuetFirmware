@@ -1,0 +1,45 @@
+// Renovate keeps the submodules of each version branch on the branches its .gitmodules tracks. It is run
+// by .github/workflows/renovate.yml, and explained in CONTRIBUTING.md. Only the default branch's copy of
+// this file is used, for every version branch.
+//
+// After changing it, run renovate-config-validator --strict from the repository root. Given the file name,
+// it would validate it as global config, not as a repository's
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+
+  // Submodules are off by default, as Renovate's support for them is in beta
+  enabledManagers: ['git-submodules'],
+  'git-submodules': { enabled: true },
+
+  // Only a trial branch to begin with. For every version branch: '/^\\d+\\.\\d+-dev$/'
+  baseBranchPatterns: ['0.0-dev'],
+
+  // One commit for all the submodules, as changes to several may only build together. Also when only one
+  // has changed, so every update has the same commit message and branch
+  groupName: 'submodules',
+  groupSingleUpdates: true,
+
+  // Push the commit to the version branch when the workflows pass on it, and open a PR only when they fail.
+  // Renovate cannot tell which checks are still to come, so the version branches' ruleset must require the
+  // Build and Submodules checks: see CONTRIBUTING.md
+  automerge: true,
+  automergeType: 'branch',
+  reviewers: ['AndyEveritt'],
+  prBodyNotes: [
+    "Opened because CI failed on this update: see the failing checks below. When the problem is in a submodule, fix it there: this PR then gets the fix and is merged once CI passes. See [Submodule updates](https://github.com/{{{repository}}}/blob/{{{baseBranch}}}/CONTRIBUTING.md#submodule-updates).",
+  ],
+
+  // Follow .gitmodules closely: no limits on how many branches or PRs, or on how often
+  branchConcurrentLimit: 0,
+  prConcurrentLimit: 0,
+  prHourlyLimit: 0,
+  commitHourlyLimit: 0,
+
+  // As CONTRIBUTING.md sets out: "chore: update submodules", with each submodule's change in the body
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+  semanticCommitScope: null,
+  commitBodyTable: true,
+
+  dependencyDashboard: false,
+}
