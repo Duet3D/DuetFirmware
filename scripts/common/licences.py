@@ -50,12 +50,27 @@ def scancode_version() -> str:
     return m[1]
 
 
+def read_cache(version: str) -> dict[str, object]:
+    """The cached scan, empty if it is absent, damaged or from another ScanCode"""
+    try:
+        cache = cast(dict[str, object], json.loads(CACHE.read_text()))
+    except (OSError, ValueError):
+        return {}
+    return cache if cache.get('scancode') == version else {}  # Another ScanCode finds other things
+
+
+def write_cache(version: str, references: dict[str, dict[str, str]], files: dict[str, dict[str, object]]) -> None:
+    """Put in place as a whole: a cache half-written when a run dies would fail every run after it"""
+    CACHE.parent.mkdir(exist_ok=True)
+    temporary = CACHE.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'scancode': version, 'licences': references, 'files': files}))
+    temporary.replace(CACHE)
+
+
 def scan(paths: dict[str, Path]) -> Licences:
     """What ScanCode finds in each file, by key, from the cache or by scanning those not in it."""
     version = scancode_version()
-    cache = cast(dict[str, object], json.loads(CACHE.read_text())) if CACHE.exists() else {}
-    if cache.get('scancode') != version:
-        cache = {}  # Another ScanCode finds other things
+    cache = read_cache(version)
     files = cast(dict[str, dict[str, object]], cache.get('files', {}))
     references = cast(dict[str, dict[str, str]], cache.get('licences', {}))
     hashes = {k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in paths.items()}
@@ -73,8 +88,7 @@ def scan(paths: dict[str, Path]) -> Licences:
         for ref in cast(list[dict[str, str]], found.get('license_references', [])):
             if ref['spdx_license_key'].startswith('LicenseRef-'):
                 references[ref['spdx_license_key']] = {'name': ref['name'], 'url': ref['licensedb_url']}
-        CACHE.parent.mkdir(exist_ok=True)
-        CACHE.write_text(json.dumps({'scancode': version, 'licences': references, 'files': files}))
+        write_cache(version, references, files)
     scans = {k: Scan(cast(str | None, files[h].get('licence')), tuple(cast(list[str], files[h]['holders'])))
              for k, h in hashes.items()}
     return Licences(version, scans, {k: Organisation(v['name'], v['url']) for k, v in references.items()})
