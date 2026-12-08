@@ -25,11 +25,11 @@ def main() -> int:
     wanted = {project_name(p) for p in parser.parse_args().projects}
     project = None
     for board in load_boards():
-        if wanted and board.project not in wanted:
+        if wanted and board.group not in wanted:
             continue
-        if board.project != project:
-            print(f'\n{board.project}')
-            project = board.project
+        if board.group != project:
+            print(f'\n{board.group}')
+            project = board.group
         built = ' (built)' if (BUILD / board.preset).is_dir() else ''
         print(f'  {board.preset:32} {board.display}{built}')
     return 0

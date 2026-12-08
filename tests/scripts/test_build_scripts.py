@@ -34,7 +34,7 @@ class BoardSelectionTest(ScriptTest):
         return [b.preset for b in select(load_boards(), options.boards, options.projects, options.all, options.exclude)]
 
     def test_names_projects_all_and_exclude(self) -> None:
-        all_boards = load_boards()
+        all_boards = [b for b in load_boards() if b.group != 'ATE']
         d3e = [b.preset for b in all_boards if b.project == 'Duet3Expansion']
         self.assertEqual(self.selected('EXP3HC', 'TOOL1LC', 'EXP3HC-debug'), ['EXP3HC', 'TOOL1LC'])
         self.assertEqual(self.selected('-p', 'd3e'), d3e)
@@ -46,6 +46,15 @@ class BoardSelectionTest(ScriptTest):
         self.assertEqual(self.selected('-p', 'rrf', '-p', 'bootloader', '-x', 'Duet3_CAN0'),
                          [b.preset for b in all_boards if b.project in ('RepRapFirmware', 'Duet3Bootloader')
                           and b.preset != 'Duet3_CAN0'])
+
+    def test_ate_boards_only_on_request(self) -> None:
+        ate = ['Duet3Mini5plus_ATE', 'ATECM', 'ATEIO']
+        self.assertEqual(self.selected('-p', 'ate'), ate)
+        self.assertEqual(self.selected('ATECM-debug'), ['ATECM'])
+        for argv in (['--all'], ['-p', 'rrf', '-p', 'd3e']):
+            with self.subTest(argv=argv):
+                self.assertFalse(set(ate) & set(self.selected(*argv)))
+        self.assertEqual(self.selected('-p', 'ate', '-x', 'Duet3Mini5plus_ATE'), ['ATECM', 'ATEIO'])
 
     def test_bad_selections(self) -> None:
         for argv, error in ((['NOPE'], 'Unknown board "NOPE"'), (['-p', 'nope'], 'Unknown project "nope"'),

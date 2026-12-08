@@ -77,6 +77,11 @@
                 "DUET_PROJECT": "DuetIAP"
             }
         },
+        {
+            "name": "ATE",
+            "hidden": true,
+            "description": "Test equipment firmware, built only when named or with the scripts' ate project, never with --all"
+        },
 
         { "name": "Duet3_MB6HC",                        "displayName": "Duet 3 MB6HC", "inherits": ["RepRapFirmware", "SAME70"], "cacheVariables": { "DUET_BOARD": "Duet3_MB6HC" } },
         { "name": "Duet3_MB6HC-debug",                  "displayName": "Duet 3 MB6HC (Debug)", "inherits": ["debug", "Duet3_MB6HC"] },
@@ -88,7 +93,7 @@
         { "name": "Duet3_MB6HC_no_SD-debug",            "displayName": "Duet 3 MB6HC no SD (Debug)", "inherits": ["debug", "Duet3_MB6HC_no_SD"] },
         { "name": "Duet3Mini5plus",                     "displayName": "Duet 3 Mini 5+", "inherits": ["RepRapFirmware", "SAME5x"], "cacheVariables": { "DUET_BOARD": "Duet3Mini5plus" } },
         { "name": "Duet3Mini5plus-debug",               "displayName": "Duet 3 Mini 5+ (Debug)", "inherits": ["debug", "Duet3Mini5plus"] },
-        { "name": "EXP3HC",                             "displayName": "Duet 3 Expansion 3HC", "inherits": ["Duet3Expansion", "SAME5x"], "cacheVariables": { "DUET_BOARD": "EXP3HC" } },
+        { "name": "EXP3HC",                            "displayName": "Duet 3 Expansion 3HC", "inherits": ["Duet3Expansion", "SAME5x"], "cacheVariables": { "DUET_BOARD": "EXP3HC" } },
         { "name": "EXP3HC-debug",                       "displayName": "Duet 3 Expansion 3HC (Debug)", "inherits": ["debug", "EXP3HC"] },
         { "name": "EXP1XD",                             "displayName": "Duet 3 Expansion 1XD", "inherits": ["Duet3Expansion", "SAMC21"], "cacheVariables": { "DUET_BOARD": "EXP1XD" } },
         { "name": "EXP1XD-debug",                       "displayName": "Duet 3 Expansion 1XD (Debug)", "inherits": ["debug", "EXP1XD"] },
@@ -110,6 +115,12 @@
         { "name": "TOOLINDX-debug",                     "displayName": "Tool Index (Debug)", "inherits": ["debug", "TOOLINDX"] },
         { "name": "NodeTrix",                           "displayName": "NodeTrix", "inherits": ["Duet3Expansion", "STM32H5"], "cacheVariables": { "DUET_BOARD": "NodeTrix" } },
         { "name": "NodeTrix-debug",                     "displayName": "NodeTrix (Debug)", "inherits": ["debug", "NodeTrix"] },
+        { "name": "Duet3Mini5plus_ATE",                 "displayName": "Duet 3 Mini 5+ ATE", "inherits": ["ATE", "RepRapFirmware", "SAME5x"], "cacheVariables": { "DUET_BOARD": "Duet3Mini5plus", "RRF_ATE_DIR": "${sourceDir}/../Duet3ATE" } },
+        { "name": "Duet3Mini5plus_ATE-debug",           "displayName": "Duet 3 Mini 5+ ATE (Debug)", "inherits": ["debug", "Duet3Mini5plus_ATE"] },
+        { "name": "ATECM",                              "displayName": "ATE CM", "inherits": ["ATE", "Duet3Expansion", "SAMC21"], "cacheVariables": { "DUET_BOARD": "ATECM" } },
+        { "name": "ATECM-debug",                        "displayName": "ATE CM (Debug)", "inherits": ["debug", "ATECM"] },
+        { "name": "ATEIO",                              "displayName": "ATE IO", "inherits": ["ATE", "Duet3Expansion", "SAMC21"], "cacheVariables": { "DUET_BOARD": "ATEIO" } },
+        { "name": "ATEIO-debug",                        "displayName": "ATE IO (Debug)", "inherits": ["debug", "ATEIO"] },
         { "name": "bootloader-SAME5x",                  "displayName": "Bootloader SAME5x", "inherits": ["Duet3Bootloader", "SAME5x"], "cacheVariables": { "DUET_BOARD": "SAME5x" } },
         { "name": "bootloader-SAME5x-debug",            "displayName": "Bootloader SAME5x (Debug)", "inherits": ["debug", "bootloader-SAME5x"] },
         { "name": "bootloader-SAME5x_composite",        "displayName": "Bootloader SAME5x composite", "inherits": ["Duet3Bootloader", "SAME5x"], "cacheVariables": { "DUET_BOARD": "SAME5x", "BL_COMPOSITE": "ON" } },
@@ -174,6 +185,12 @@
         { "name": "TOOLINDX-debug",                     "configurePreset": "TOOLINDX-debug" },
         { "name": "NodeTrix",                           "configurePreset": "NodeTrix" },
         { "name": "NodeTrix-debug",                     "configurePreset": "NodeTrix-debug" },
+        { "name": "Duet3Mini5plus_ATE",                 "configurePreset": "Duet3Mini5plus_ATE" },
+        { "name": "Duet3Mini5plus_ATE-debug",           "configurePreset": "Duet3Mini5plus_ATE-debug" },
+        { "name": "ATECM",                              "configurePreset": "ATECM" },
+        { "name": "ATECM-debug",                        "configurePreset": "ATECM-debug" },
+        { "name": "ATEIO",                              "configurePreset": "ATEIO" },
+        { "name": "ATEIO-debug",                        "configurePreset": "ATEIO-debug" },
         { "name": "bootloader-SAME5x",                  "configurePreset": "bootloader-SAME5x" },
         { "name": "bootloader-SAME5x-debug",            "configurePreset": "bootloader-SAME5x-debug" },
         { "name": "bootloader-SAME5x_composite",        "configurePreset": "bootloader-SAME5x_composite" },

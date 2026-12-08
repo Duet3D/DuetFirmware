@@ -22,7 +22,10 @@ ALIASES = {
     'd3e': 'Duet3Expansion',
     'bootloader': 'Duet3Bootloader',
     'iap': 'DuetIAP',
+    'ate': 'ATE',
 }
+# Boards of these groups are built only when named or asked for by group, never with --all
+ON_REQUEST = {'ATE'}
 
 
 # Boards
@@ -35,6 +38,7 @@ class Board:
     project: str
     display: str
     mcu: str  # the preset that selects its MCU's toolchain, e.g. SAME5x
+    group: str  # what --project selects it by: its project, or the ON_REQUEST group it inherits
 
     def variant(self, debug: bool) -> str:
         """The preset of the board's Release or Debug build."""
@@ -60,7 +64,8 @@ def load_boards() -> list[Board]:
         if project:
             name = str(p['name'])
             mcu = next((i for i in inherits if i in mcus), '')
-            boards.append(Board(name, project, str(p.get('displayName', name)), mcu))
+            group = next((i for i in inherits if i in ON_REQUEST), project)
+            boards.append(Board(name, project, str(p.get('displayName', name)), mcu, group))
     return boards
 
 
@@ -77,9 +82,9 @@ def project_names() -> list[str]:
 
 
 def project_boards(project: str, boards: list[Board]) -> list[Board]:
-    matches = [b for b in boards if b.project == project]
+    matches = [b for b in boards if b.group == project]
     if not matches:
-        known = ', '.join(sorted({b.project for b in boards}))
+        known = ', '.join(sorted({b.group for b in boards}))
         sys.exit(f'Unknown project "{project}"; projects: {known}')
     return matches
 
@@ -130,14 +135,14 @@ def select(boards: list[Board], names: list[str], projects: list[str], all: bool
     """The boards asked for, less the excluded ones, in CMakePresets.json order, each once."""
     selected: list[Board] = []
     if all:
-        selected = boards
+        selected = [b for b in boards if b.group not in ON_REQUEST]
     else:
         for project in map(project_name, projects):
             selected += project_boards(project, boards)
         selected += [board(name, boards) for name in names]
         if not selected:
             sys.exit('Name some boards, or use --project or --all')
-    known = {b.project for b in boards}
+    known = {b.group for b in boards}
     excluded: set[Board] = set()
     for name in exclude:
         if project_name(name) in known:
