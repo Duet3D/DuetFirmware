@@ -1,14 +1,19 @@
 # Builds every RepRapFirmware, Duet3Expansion, Duet3Bootloader and DuetIAP target inside the
-# devcontainer image with both make and CMake, one job per target so each board reports its own
-# pass/fail, checks the two builds' images are identical, checks the licences ScanCode finds in each
-# image against sbom/licences.json, generates and validates each image's SBOM
-# (uploaded as the sbom-<target> artifact), and type checks and tests the Python build scripts.
-# deploy.yml calls it to build a release, with the version to stamp and images-<target> artifacts.
+# devcontainer image with both make and CMake, one job per group of projects (RepRapFirmware,
+# Duet3Expansion and everything else), whose log ends with each board's result. It checks the two
+# builds' images are identical, checks the licences ScanCode finds in each image against
+# sbom/licences.json, generates and validates each image's SBOM (in the group's sbom-<group> artifact,
+# as sbom-<target>/), and type checks and tests the Python build scripts. deploy.yml calls it to build
+# a release, with the version to stamp and the release targets' images in images-<group> artifacts.
 
 name: Build
 
+# A branch with an open PR is built by its PR, so pushes build only the version branches and
+# release tags
 on:
   push:
+    branches: ['*-dev']
+    tags: ['**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -37,8 +42,8 @@ concurrency:
 
 jobs:
   # Publish the devcontainer image to GHCR, tagged by a hash of the files that define it so it is
-  # only rebuilt when they change, and read the target list from the Makefile so new boards are
-  # picked up automatically. PRs from forks cannot push packages, so they use the published image.
+  # only rebuilt when they change, and read the release target list from the Makefile. PRs from
+  # forks cannot push packages, so they use the published image.
   image:
     runs-on: ubuntu-24.04
     permissions:
@@ -46,7 +51,6 @@ jobs:
       packages: write
     outputs:
       image: ${{ steps.meta.outputs.image }}
-      targets: ${{ steps.list.outputs.targets }}
       release-targets: ${{ steps.list.outputs.release-targets }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
@@ -89,13 +93,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=devcontainer
 
       # Only the target list is needed, so a dummy CROSS_COMPILE skips the toolchain check
-      - name: List targets
+      - name: List release targets
         id: list
         run: |
-          targets=$(make --no-print-directory print-targets CROSS_COMPILE=none | jq -R . | jq -cs .)
+          targets=$(make --no-print-directory print-release-targets CROSS_COMPILE=none | jq -R . | jq -cs .)
           echo "$targets"
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-          echo "release-targets=$(make --no-print-directory print-release-targets CROSS_COMPILE=none | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          echo "release-targets=$targets" >> "$GITHUB_OUTPUT"
 
   build:
     needs: image
@@ -108,11 +111,21 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    # The boards of a group are chosen as the scripts choose them, so new boards and projects are
+    # picked up without changing this. A job per board would spend most of its time starting the
+    # container and checking out, and would queue for runners. Duet3_CAN0 is a CMake preset that the
+    # Makefile has no target for, so there is nothing to compare it with.
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.image.outputs.targets) }}
-    name: build (${{ matrix.target }})
+        include:
+          - group: rrf
+            boards: -p rrf -x Duet3_CAN0
+          - group: d3e
+            boards: -p d3e
+          - group: other
+            boards: --all -x rrf -x d3e
+    name: build (${{ matrix.group }})
     steps:
       # The checkout is owned by the runner user, not the container's root user
       - run: git config --global --add safe.directory '*'
@@ -121,14 +134,16 @@ jobs:
         with:
           submodules: recursive
 
-      # The SBOM gives Duet3D repositories git describe's version, which needs their history and
-      # tags. The checkout's clones are shallow, so fetch the commits and tags, but not the trees and
-      # files, which are much bigger; --unshallow fails on a clone that is not shallow. Each
-      # repository is fetched on its own, as recursing would fetch every submodule commit in the
-      # history, some of which are no longer on their remotes.
-      - name: Fetch history and tags for git describe
+      # The SBOM gives Duet3D repositories git describe's version, and other components the date their
+      # code last changed, which needs their history and tags. The checkout's clones are shallow, so
+      # fetch the commits, trees and tags, but not the files, which are much bigger. Without the trees,
+      # each git log of a component's files fetches them from the remote one commit at a time, which
+      # took minutes. --unshallow fails on a clone that is not shallow. Each repository is fetched on
+      # its own, as recursing would fetch every submodule commit in the history, some of which are no
+      # longer on their remotes.
+      - name: Fetch history and tags
         run: |
-          fetch='if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --no-recurse-submodules --unshallow --filter=tree:0 --tags; else git fetch -q --no-recurse-submodules --tags; fi'
+          fetch='if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --no-recurse-submodules --unshallow --filter=blob:none --tags; else git fetch -q --no-recurse-submodules --tags; fi'
           sh -c "$fetch"
           git submodule foreach -q --recursive "$fetch"
 
@@ -146,41 +161,85 @@ jobs:
       - name: Set SOURCE_DATE_EPOCH
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
-      - name: Build ${{ matrix.target }} with make
-        run: make -j"$(nproc)" "${{ matrix.target }}"
+      # Builds each board with make and then CMake, carrying on past a failure, and ends with a
+      # summary of each board's result
+      - name: Build with make and CMake and compare the images
+        run: python3 scripts/compare_builds.py --build --keep-going ${{ matrix.boards }}
 
-      - name: Build ${{ matrix.target }} with CMake
-        run: |
-          cmake --preset "${{ matrix.target }}"
-          cmake --build --preset "${{ matrix.target }}" --parallel "$(nproc)"
+      # ScanCode takes minutes, so what it found is kept by file hash in build/licence-scan.json, which
+      # licences.py reads and adds to. The newest cache of the group is restored, from this branch or
+      # the default branch; one from an older ScanCode is ignored by licences.py.
+      - name: Restore the ScanCode results
+        id: scan-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/licence-scan.json
+          key: licence-scan-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            licence-scan-${{ matrix.group }}-
+            licence-scan-
 
-      - name: Compare make and CMake images
-        run: python3 scripts/compare_builds.py "${{ matrix.target }}"
+      - name: Hash the restored ScanCode results
+        id: scan-before
+        run: echo "hash=$(sha256sum build/licence-scan.json 2>/dev/null | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      # Fails if sbom/licences.json does not have what ScanCode finds in the image's files, a file
-      # has a licence its component's does not cover, or a licence is not compatible with the image's
-      - name: Check the licences of ${{ matrix.target }}
-        run: python3 scripts/licences.py "${{ matrix.target }}"
+      # Fails if sbom/licences.json does not have what ScanCode finds in the images' files, a file has
+      # a licence its component's does not cover, or a licence is not compatible with the image's
+      - name: Check the licences
+        run: python3 scripts/licences.py ${{ matrix.boards }}
 
-      # The SBOM fails if the image has code that sbom/components.toml does not cover, or if the SBOM
+      # What ScanCode found is right even if the check failed, so it is kept unless nothing was added
+      - name: Hash the ScanCode results
+        id: scan-after
+        if: ${{ !cancelled() }}
+        run: echo "hash=$(sha256sum build/licence-scan.json 2>/dev/null | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Save the ScanCode results
+        if: ${{ !cancelled() && steps.scan-after.outputs.hash != '' && steps.scan-after.outputs.hash != steps.scan-before.outputs.hash }}
+        uses: actions/cache/save@v6
+        with:
+          path: build/licence-scan.json
+          key: licence-scan-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The SBOM fails if an image has code that sbom/components.toml does not cover, or if the SBOM
       # misses a field TR-03183-2 requires or is not valid CycloneDX
-      - name: Generate the SBOM of ${{ matrix.target }}
-        run: python3 scripts/sbom.py "${{ matrix.target }}"
+      - name: Generate the SBOMs
+        run: python3 scripts/sbom.py ${{ matrix.boards }}
+
+      # Each board's SBOMs go in sbom-<target>/ of the artifact, and the release targets' images and
+      # linker maps in the images artifact, all in one directory, as deploy.yml merges them. Only the
+      # group's boards are under build/.
+      - name: Collect the artifacts
+        id: collect
+        shell: bash
+        env:
+          RELEASE_TARGETS: ${{ needs.image.outputs.release-targets }}
+        run: |
+          mkdir -p artifacts/sbom artifacts/images
+          for tree in build/*/; do
+            target=$(basename "$tree")
+            ls "$tree"*.cdx.json > /dev/null 2>&1 || continue
+            mkdir "artifacts/sbom/sbom-$target"
+            cp "$tree"*.cdx.json "artifacts/sbom/sbom-$target/"
+            if jq -e --arg t "$target" 'index($t)' <<< "$RELEASE_TARGETS" > /dev/null; then
+              cp "$tree"*.bin "$tree"*.map artifacts/images/
+              cp "$tree"*.uf2 artifacts/images/ 2>/dev/null || true
+            fi
+          done
+          ls -R artifacts
+          if [ -n "$(ls artifacts/images)" ]; then echo "images=true" >> "$GITHUB_OUTPUT"; fi
 
       - uses: actions/upload-artifact@v7
         with:
-          name: sbom-${{ matrix.target }}
-          path: build/${{ matrix.target }}/*.cdx.json
+          name: sbom-${{ matrix.group }}
+          path: artifacts/sbom
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
-        if: inputs.images && contains(fromJSON(needs.image.outputs.release-targets), matrix.target)
+        if: inputs.images && steps.collect.outputs.images
         with:
-          name: images-${{ matrix.target }}
-          path: |
-            build/${{ matrix.target }}/*.bin
-            build/${{ matrix.target }}/*.uf2
-            build/${{ matrix.target }}/*.map
+          name: images-${{ matrix.group }}
+          path: artifacts/images
           if-no-files-found: error
 
   # Uses the devcontainer image so the pyright and Python versions match local development
