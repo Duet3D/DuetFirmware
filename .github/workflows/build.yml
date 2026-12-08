@@ -8,8 +8,12 @@
 
 name: Build
 
+# A branch with an open PR is built by its PR, so pushes build only the version branches and
+# release tags
 on:
   push:
+    branches: ['*-dev']
+    tags: ['**']
   pull_request:
   workflow_dispatch:
   workflow_call:
