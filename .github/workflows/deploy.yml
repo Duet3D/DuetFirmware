@@ -61,6 +61,7 @@ jobs:
         with:
           pattern: sbom-*
           path: sboms
+          merge-multiple: true
 
       # The Mini 5+ bootloader takes the .uf2, so its .bin is not shipped
       - name: Arrange files

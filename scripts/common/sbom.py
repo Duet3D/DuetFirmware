@@ -604,7 +604,7 @@ def release(path: str) -> str:
     directory = ROOT / path
     if git(directory, 'rev-parse', '--is-shallow-repository') == 'true':
         raise SbomError(f'{path} is a shallow clone, so git describe cannot find its release: fetch its history '
-                        'and tags, e.g. with git fetch --unshallow --filter=tree:0 --tags')
+                        'and tags, e.g. with git fetch --unshallow --filter=blob:none --tags')
     return describe(directory, *(f'--match={t}' for t in RELEASE_TAGS))
 
 
@@ -674,7 +674,7 @@ def last_changed(path: str, pathspecs: tuple[str, ...]) -> str:
     directory = ROOT / path
     if git(directory, 'rev-parse', '--is-shallow-repository') == 'true':
         raise SbomError(f'{path} is a shallow clone, so git cannot say when its files last changed: fetch its '
-                        'history, e.g. with git fetch --unshallow --filter=tree:0 --tags')
+                        'history, e.g. with git fetch --unshallow --filter=blob:none --tags')
     files = [f for f in git(directory, 'ls-files', '--', *pathspecs).splitlines() if Path(f).suffix in CODE_SUFFIXES]
     if not files:
         raise SbomError(f'{path} has no sources or headers in {", ".join(pathspecs)}')

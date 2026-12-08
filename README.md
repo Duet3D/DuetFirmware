@@ -187,7 +187,7 @@ The **Build, Flash & Debug** launch configuration builds the Debug preset for th
 
 ## CI
 
-Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). It checks each image's licences, then generates and validates its SBOM and uploads it as the `sbom-<target>` artifact. It also type-checks the Python scripts with pyright. To run the comparison locally:
+Every push builds each target with both make and CMake and checks that the two builds produce identical images (`scripts/compare_builds.py`). There is one job for RepRapFirmware, one for Duet3Expansion and one for everything else. It checks each image's licences, then generates and validates its SBOM; each job uploads its boards' SBOMs as the `sbom-<group>` artifact, in `sbom-<target>/` folders. It also type-checks the Python scripts with pyright. To run the comparison locally:
 
 ```sh
 scripts/compare_builds.py EXP3HC --build
