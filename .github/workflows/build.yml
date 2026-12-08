@@ -8,11 +8,11 @@
 
 name: Build
 
-# A branch with an open PR is built by its PR, so pushes build only the version branches and
-# release tags
+# A branch with an open PR is built by its PR, so pushes build only the version branches, Renovate's
+# updates to them (which have no PR unless they fail), and release tags
 on:
   push:
-    branches: ['*-dev']
+    branches: ['*-dev', 'renovate/**']
     tags: ['**']
   pull_request:
   workflow_dispatch:
@@ -36,9 +36,11 @@ on:
         description: "JSON list of the targets whose images a firmware release ships"
         value: ${{ jobs.image.outputs.release-targets }}
 
+# A newer commit to a PR or a Renovate branch replaces the older one's run: left queued, Renovate could
+# see only the checks that have started, and merge before the rest had run
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/renovate/') }}
 
 jobs:
   # Publish the devcontainer image to GHCR, tagged by a hash of the files that define it so it is
@@ -263,3 +265,18 @@ jobs:
       # The scripts' command lines, with the builds, git and the boards faked
       - name: Test the scripts
         run: python3 -m unittest discover -s tests/scripts -t .
+
+  # The one check for rulesets to require, as the build jobs' names follow the build matrix
+  build-ok:
+    needs: [image, build, pyright]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - name: Check every job passed
+        run: |
+          for result in $RESULTS; do
+            test "$result" = success
+          done

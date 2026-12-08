@@ -52,7 +52,48 @@ The firmware projects and libraries in `src/` and `lib/` are submodules, each tr
 - Before merging, point the submodule at a commit on its tracked branch, not at an unmerged feature branch. CI enforces this; check it locally with the **Check Submodules** task (`scripts/submodule.py check`).
 - Check `git status` / `git diff` before committing so you don't commit an accidental submodule change.
 - After pulling, run `git submodule update --init --recursive` (or set `submodule.recurse true`).
-- Update submodules to their tracked branches with the **Update Submodules** task (`scripts/submodule.py update`, which runs `git submodule update --remote --merge`). It merges into local work rather than discarding it, so it also merges any changes to the tracked branches into your feature branch. Commit the new pointers.
+- The version branches are kept up to date with the tracked branches automatically: see [Submodule updates](#submodule-updates). Only change a submodule's commit in a PR that needs it, as such PRs can conflict with these updates.
+- Update submodules to their tracked branches on your own branch with the **Update Submodules** task (`scripts/submodule.py update`, which runs `git submodule update --remote --merge`). It merges into local work rather than discarding it, so it also merges any changes to the tracked branches into your feature branch. Commit the new pointers.
+
+### Submodule updates
+
+[Renovate](https://docs.renovatebot.com/) runs every 15 minutes, as set out in [.github/renovate.json5](.github/renovate.json5). When a branch tracked by a version branch's `.gitmodules` has new commits, it commits them all together to a `renovate/` branch, where the Build and Submodules workflows run. A later run then does one of these:
+
+- **They passed:** it pushes the commit to the version branch, without a PR.
+- **They failed:** it opens a PR, and the version branch stays as it was.
+- **There are newer commits:** it replaces the commit with one that includes them, and the workflows start again.
+
+To save waiting, run the **Renovate** workflow by hand (Actions > Renovate > Run workflow). Its dry run option only logs what it would do.
+
+When an update fails:
+
+- **The problem is in a submodule:** fix it there. Renovate adds the fix to its PR, and merges the PR once it passes. Until then, no submodule of that version is updated.
+- **It needs a change here**, such as [sbom/licences.json](sbom/licences.json): merge the change into the version branch in a PR of its own. Renovate rebases its PR onto it, the workflows run again, and it merges the PR once they pass. If the change only works together with the update, push it to Renovate's PR branch instead, then review and merge that PR yourself: Renovate leaves a branch alone once someone else has pushed to it, so the version's submodules are not updated until then.
+- **The failure was a fluke:** re-run the failed jobs of the run that failed (**Re-run failed jobs** on its page). Renovate merges the PR once they pass. The run the PR starts does not clear the failure, as Renovate counts every failed check on the commit.
+
+To add a version, create its `<version>-dev` branch here and set the branches it tracks in its `.gitmodules`. Nothing else needs changing, as Renovate looks for version branches. A submodule branch that several versions track, such as `master`, updates all of them.
+
+Submodules of submodules are not updated directly: they change when the submodule they are in does.
+
+#### Setting it up
+
+Renovate runs as a GitHub App, so that its pushes start workflows:
+
+1. Create the App with read and write access to **Contents** and **Pull requests**, and read access to **Checks** and **Commit statuses**. Read access to **Dependabot alerts** is optional: without it, each run logs a warning that it cannot read them. Install it on this repository.
+2. Set the `RENOVATE_APP_CLIENT_ID` variable and the `RENOVATE_APP_PRIVATE_KEY` secret. Until the variable is set, the workflow does nothing.
+3. Add the App's bot account (`<app-slug>[bot]`) to the allowlist in [.github/workflows/cla.yml](.github/workflows/cla.yml).
+4. Give the `*-dev` branches a ruleset that requires the `build-ok` and `submodules` checks, with no bypass for the App. Renovate merges once every check it can see has passed, and cannot tell which are still to start, so this ruleset is what keeps a commit off the version branch until it has been built. If the branches also require PRs, put that in a separate ruleset that the App can bypass, as bypassing a ruleset skips all its rules.
+
+#### Trying it locally
+
+The devcontainer has Renovate. After changing [.github/renovate.json5](.github/renovate.json5), run `renovate-config-validator --strict` from the repository root. To see which updates Renovate would find, without committing or pushing anything:
+
+```sh
+HOME=$(mktemp -d) RENOVATE_CONFIG_FILE=.github/renovate.json5 RENOVATE_ONBOARDING=false \
+  RENOVATE_REQUIRE_CONFIG=optional LOG_LEVEL=debug renovate --platform=local
+```
+
+It looks at the checked-out branch only, not at every version branch. The empty `HOME` leaves out your git config: Renovate does not pass `SSH_AUTH_SOCK` on to git, so a `url.<…>.insteadOf` that turns GitHub URLs into SSH ones makes every lookup fail.
 
 ## Pull requests
 
