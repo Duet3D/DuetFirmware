@@ -11,7 +11,7 @@ name: Renovate
 on:
   schedule:
     # Every 15 minutes, avoiding the start of the hour when GitHub is most likely to delay runs
-    - cron: '7,22,37,52 * * * *'
+    - cron: '6/15 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
