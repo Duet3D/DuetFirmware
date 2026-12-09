@@ -193,7 +193,9 @@ Every PR, and every push to a version branch or of a release tag, builds each ta
 scripts/compare_builds.py EXP3HC --build
 ```
 
-PRs (and pushes to the default branch) also check that every submodule points at a commit on the branch it tracks in [.gitmodules](.gitmodules) (`scripts/submodule.py check`). A PR can point submodules at their unmerged PRs while they are tested together, but this check fails until they are merged and the pointers updated.
+PRs (and pushes to the version branches) also check that every submodule points at a commit on the branch it tracks in [.gitmodules](.gitmodules) (`scripts/submodule.py check`). A PR can point submodules at their unmerged PRs while they are tested together, but this check fails until they are merged and the pointers updated.
+
+Renovate keeps the submodules of the version branches up to date, and CI runs on each update before it lands: see [CONTRIBUTING.md](CONTRIBUTING.md#submodule-updates).
 
 ## Quality of Life Recommendations
 

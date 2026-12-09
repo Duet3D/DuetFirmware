@@ -1,0 +1,72 @@
+# Runs Renovate, which updates the submodules of each version branch (3.7-dev) as .github/renovate.json5
+# sets out. Each run picks up where the last left off: one run commits an update to a renovate/ branch,
+# which starts the Build and Submodules workflows, and a later one pushes it to the version branch if
+# they passed or opens a PR if they failed. Start it by hand to save waiting for the schedule.
+#
+# Scheduled workflows only run from the default branch, and GitHub turns them off after 60 days without
+# activity in the repository.
+
+name: Renovate
+
+on:
+  schedule:
+    # Every 15 minutes, avoiding the start of the hour when GitHub is most likely to delay runs
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only log what would be done
+        type: boolean
+        default: false
+      debug:
+        description: Log in detail
+        type: boolean
+        default: false
+
+run-name: Renovate${{ inputs.dry_run && ' (dry run)' || '' }}
+
+permissions: {}
+
+# Never cancelled, as a run may be part way through pushing
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    # Does nothing until the GitHub App is set up
+    if: vars.RENOVATE_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # GITHUB_TOKEN cannot be used, as what it pushes does not start workflows
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+
+      # Renovate checks out the submodules it updates recursively, even CoreN2G's pico-sdk, which CoreN2G
+      # leaves out by default. Only their commits are needed, so have git treat none of them as active.
+      - name: Write the command to run in Renovate's container
+        run: |
+          cat > "$RUNNER_TEMP/run-renovate.sh" <<'EOF'
+          #!/bin/bash
+          set -e
+          git config --global submodule.active none
+          exec renovate
+          EOF
+          chmod 755 "$RUNNER_TEMP/run-renovate.sh"
+
+      # Pinned to a commit, as it is given a token that can push here
+      - uses: renovatebot/github-action@1c0cf989c02653fba0efe7ca5772338860ca71dc # v46.3.12
+        with:
+          # Also in .devcontainer/devcontainer.json
+          renovate-version: 44.227.4
+          docker-cmd-file: ${{ runner.temp }}/run-renovate.sh
+          token: ${{ steps.app.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: 'false'
+          RENOVATE_DRY_RUN: ${{ inputs.dry_run && 'full' || '' }}
+          LOG_LEVEL: ${{ inputs.debug && 'debug' || 'info' }}

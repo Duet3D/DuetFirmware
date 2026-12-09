@@ -8,13 +8,15 @@ name: Submodules
 on:
   pull_request:
   push:
-    # The version branches, e.g. 3.7-dev
-    branches: ['*-dev']
+    # The version branches, e.g. 3.7-dev, and Renovate's updates to them
+    branches: ['*-dev', 'renovate/**']
   workflow_dispatch:
 
+# A newer commit to a PR or a Renovate branch replaces the older one's run: left queued, Renovate could
+# see only the checks that have started, and merge before the rest had run
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/renovate/') }}
 
 jobs:
   submodules:

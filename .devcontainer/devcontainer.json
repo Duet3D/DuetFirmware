@@ -8,8 +8,17 @@
 	"features": {
 		"ghcr.io/jungaretti/features/ripgrep:1": {},
 		"ghcr.io/devcontainers-extra/features/fish-apt-get:1": {},
-		"ghcr.io/devcontainers/features/github-cli": {}
+		"ghcr.io/devcontainers/features/github-cli": {},
+		// For Renovate below. Not in the Dockerfile, as that is also CI's image, which has no use for it
+		"ghcr.io/devcontainers/features/node:2": {
+			"version": "24",
+			"nodeGypDependencies": false,
+			"pnpmVersion": "none"
+		}
 	},
+	// Renovate is for checking and trying out .github/renovate.json5. Its version is also in
+	// .github/workflows/renovate.yml
+	"onCreateCommand": "npm install -g renovate@44.227.4",
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.
 	// "forwardPorts": [],
 	"postStartCommand": {
