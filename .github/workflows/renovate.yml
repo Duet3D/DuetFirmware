@@ -1,7 +1,9 @@
 # Runs Renovate, which updates the submodules of each version branch (3.7-dev) as .github/renovate.json5
 # sets out. Each run picks up where the last left off: one run commits an update to a renovate/ branch,
 # which starts the Build and Submodules workflows, and a later one pushes it to the version branch if
-# they passed or opens a PR if they failed. Start it by hand to save waiting for the schedule.
+# they passed or opens a PR if they failed. The schedule looks for new submodule commits, and those
+# workflows finishing on a renovate/ branch start the later run. Start it by hand to look for new
+# commits without waiting for the schedule.
 #
 # Scheduled workflows only run from the default branch, and GitHub turns them off after 60 days without
 # activity in the repository.
@@ -12,6 +14,12 @@ on:
   schedule:
     # Every 15 minutes, avoiding the start of the hour when GitHub is most likely to delay runs
     - cron: '6/15 * * * *'
+  # Whichever of the two finishes first starts a run that finds the other still running and does nothing;
+  # the second starts the run that merges or opens the PR. Runs cancelled by a newer commit are skipped
+  workflow_run:
+    workflows: [Build, Submodules]
+    types: [completed]
+    branches: ['renovate/**']
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,15 +35,19 @@ run-name: Renovate${{ inputs.dry_run && ' (dry run)' || '' }}
 
 permissions: {}
 
-# Never cancelled, as a run may be part way through pushing
+# Never cancelled, as a run may be part way through pushing. GitHub keeps only the newest run waiting,
+# which is enough, as every run handles every version branch
 concurrency:
   group: renovate
   cancel-in-progress: false
 
 jobs:
   renovate:
-    # Does nothing until the GitHub App is set up
-    if: vars.RENOVATE_APP_CLIENT_ID != ''
+    # Does nothing until the GitHub App is set up. A renovate/ branch in a fork's PR is not Renovate's
+    if: >-
+      vars.RENOVATE_APP_CLIENT_ID != '' && (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

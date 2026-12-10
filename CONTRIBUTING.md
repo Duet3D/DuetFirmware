@@ -57,13 +57,13 @@ The firmware projects and libraries in `src/` and `lib/` are submodules, each tr
 
 ### Submodule updates
 
-[Renovate](https://docs.renovatebot.com/) runs every 15 minutes, as set out in [.github/renovate.json5](.github/renovate.json5). When a branch tracked by a version branch's `.gitmodules` has new commits, it commits them all together to a `renovate/` branch, where the Build and Submodules workflows run. A later run then does one of these:
+[Renovate](https://docs.renovatebot.com/) runs every 15 minutes, as set out in [.github/renovate.json5](.github/renovate.json5). When a branch tracked by a version branch's `.gitmodules` has new commits, it commits them all together to a `renovate/` branch, where the Build and Submodules workflows run. When they finish, Renovate runs again and does one of these:
 
 - **They passed:** it pushes the commit to the version branch, without a PR.
 - **They failed:** it opens a PR, and the version branch stays as it was.
 - **There are newer commits:** it replaces the commit with one that includes them, and the workflows start again.
 
-To save waiting, run the **Renovate** workflow by hand (Actions > Renovate > Run workflow). Its dry run option only logs what it would do.
+To pick up new commits without waiting, run the **Renovate** workflow by hand (Actions > Renovate > Run workflow). Its dry run option only logs what it would do.
 
 When an update fails:
 
