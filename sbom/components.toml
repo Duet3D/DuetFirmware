@@ -465,11 +465,9 @@ paths = [
     "lib/CoreN2G/src/SAM4S_4E_E70/Flash.cpp",
     "lib/CoreN2G/src/SAM4S_4E_E70/SAM4E/Vectors.c",
     "lib/CoreN2G/src/SAM4S_4E_E70/SAM4E/system_sam4e.h",
-    "lib/CoreN2G/src/SAM4S_4E_E70/SAM4S/Vectors.c",
-    "lib/CoreN2G/src/SAM4S_4E_E70/SAM4S/system_sam4s.h",
     "lib/CoreN2G/src/SAM4S_4E_E70/SAME70/system_same70.h",
 ]
-description = "Drivers and services for SAM4E, SAM4S and SAM E70 microcontrollers"
+description = "Drivers and services for SAM4E and SAM E70 microcontrollers"
 
 [components.asf4]
 name = "Microchip Advanced Software Framework (ASF 4)"
